@@ -71,6 +71,17 @@
       ]
     },
     {
+      "platform": "paypal",
+      "url": "https://www.paypal.com/donate/?business=terry61295%40yahoo.com&currency_code=USD",
+      "regions_boost": [
+        "*"
+      ],
+      "methods": [
+        "paypal",
+        "card"
+      ]
+    },
+    {
       "platform": "patreon",
       "url": "https://www.patreon.com/cw/hgmllc",
       "regions_boost": [
