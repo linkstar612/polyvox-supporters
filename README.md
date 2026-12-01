@@ -156,6 +156,77 @@ To revert a card, add its name (as paid or as edited) or its key to
 `overrides.json` -> `card_edit_reverts`. The supporter can clear their own
 edit with `{"clear": true}`.
 
+## Social links, Patron looks and the ladder (R-OSL.3, D1001)
+
+A card can list up to three social links, one per platform, from a fixed
+list: X, Bluesky, YouTube, Twitch, TikTok, Bilibili, pixiv, BOOTH, Instagram
+and a VRChat profile. The supporter gives a handle only; `card-edit.mjs`
+checks it against the platform's own pattern and builds the link from that
+platform's address (`socialUrl`). A typed URL is refused, never repaired, and
+the wall publishes only links built this way. Socials need the 18+ box
+(`adult: true`): the supporter says they are 18 or older before their links
+go up.
+
+Patron cards can also pick an animated frame (`shimmer`, `aurora`, `lantern`)
+and one custom accent colour (`accent_hex`, `#rrggbb`).
+
+Who may set what follows the ladder, worked out from the same payments as the
+wall: Friend from any gift, Supporter at $5 a month or $25 in total, Patron at
+$10 a month or $100 in total. Socials need Supporter; the frame and the custom
+accent need Patron. The aggregator publishes each editable card's step as
+`manifest.card_ladder` (keyed like `card_codes`), the doorman refuses a perk
+above it with `tier_required` before writing anything, and `applyCardEdits`
+drops it again if the card has since moved down. Move the thresholds in
+`overrides.json` -> `ladder`, for example `{"supporter": {"total_usd": 30}}`.
+
+## Reporting a card (R-OSL.3)
+
+Anyone can report a card on the wall with `POST /report` on the doorman
+(`worker/report-route.js`): `{"name": "<card as shown>", "reason": "adult" |
+"scam" | "hate" | "impersonation" | "other"}`. No proof is asked for, since a
+reader on the website has no license. The route writes `reports.json` (the
+card's case-folded name, the reason counts and the last time; nothing about
+who reported), at most once per card every 10 minutes, and answers `no_card`
+for a name not on the wall.
+
+The aggregator hides a reported card on its next run and counts it in
+`manifest.hidden_cards`. To show it again after a look, add the card's name and
+the time you reviewed it to `overrides.json` -> `report_reviews`, for example
+`{"Ann": "2026-12-20T09:00:00Z"}`. A later report hides it again only if the
+supporter changed the card after your review. To take the card's own edit off
+instead, use `card_edit_reverts` as above.
+
+## The goal train (R-OSL.4, D1002)
+
+A seven-day public bar of support whose milestones each name what they pay
+for and what everyone gets. Nothing is random, and nothing a person gets
+depends on what they paid: the train publishes the total, each milestone's
+progress, and the names of the people who gave in the window, each once and
+with no amounts.
+
+Start one by adding `overrides.json` -> `train`:
+
+```json
+{
+  "id": "launch-2026",
+  "starts_at": "2026-12-19T12:00:00Z",
+  "days": 7,
+  "milestones": [
+    { "id": "festival", "usd": 50, "title": "Ōmisoka festival", "gets": "A festival theme for everyone" },
+    { "id": "cantonese", "usd": 250, "title": "Cantonese model", "gets": "A Cantonese training run, free for everyone" }
+  ]
+}
+```
+
+Each milestone needs an id, a title, what everyone gets, and a price above the
+one before it (up to eight). A config with a mistake publishes no train and
+the aggregator log says why. The manifest's `train` holds the window, the
+status (`upcoming`, `running`, `ended`), the total, the milestones with
+`reached` and `percent` (progress from the milestone before), the riders, and
+`gift_trains`: three gifts inside an hour light one. Only records marked
+`gift: true` count as gifts, and no rail marks them yet, so gift trains stay
+empty until gifted Plus months or passes are recorded.
+
 ## One-time setup
 
 1. **Restricted Stripe key** — Dashboard → Developers → API keys → *Create
