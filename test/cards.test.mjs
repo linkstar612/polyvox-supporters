@@ -377,21 +377,21 @@ test("the trophy is earned once, however many months it was opened in", () => {
   assert.deepEqual(card.badges, ["first_light", "first_of_month"]);
 });
 
-// R-DON.14: the wall is ranked by what each person gave in total, and the
-// total itself never leaves cards.mjs.
+// Owner 2026-12-10 ("Go with the wall plan"): the wall is ordered by how long
+// each person has supported, never by amount, and `place` is gone.
 
-test("the wall is ordered by total given, and place counts from 1", () => {
+test("the wall is ordered longest-standing first, never by amount", () => {
   const wall = buildWall([
-    rec({ name: "Small", usd: 5 }),
-    rec({ name: "Big", usd: 30 }),
-    rec({ name: "Mid", platform: "kofi", usd: 5 }),
+    rec({ name: "Small", month: "2026-07", usd: 5 }),
+    rec({ name: "Big", month: "2026-09", usd: 300 }),
+    rec({ name: "Mid", platform: "kofi", month: "2026-08", usd: 5 }),
     rec({ name: "mid", platform: "wechat", month: "2026-09", usd: 7 }),
   ]);
-  assert.deepEqual(wall.map((c) => c.name), ["Big", "Mid", "Small"]);
-  assert.deepEqual(wall.map((c) => c.place), [1, 2, 3]);
+  assert.deepEqual(wall.map((c) => c.name), ["Small", "Mid", "Big"]);
+  assert.ok(wall.every((c) => !("place" in c)), "place is not published");
 });
 
-test("a tie goes to more months, then the earlier month, then the name", () => {
+test("a tie on the first month goes to more months, then the name", () => {
   const wall = buildWall([
     rec({ name: "Zed", month: "2026-07", usd: 5 }),
     rec({ name: "bob", month: "2026-08", usd: 5 }),
@@ -399,7 +399,7 @@ test("a tie goes to more months, then the earlier month, then the name", () => {
     rec({ name: "Two", month: "2026-08", usd: 2.5 }),
     rec({ name: "Two", month: "2026-09", usd: 2.5 }),
   ]);
-  assert.deepEqual(wall.map((c) => c.name), ["Two", "Zed", "Amy", "bob"]);
+  assert.deepEqual(wall.map((c) => c.name), ["Zed", "Two", "Amy", "bob"]);
 });
 
 test("bands step at $10, $25, $50 and $100, read in whole cents", () => {
@@ -600,7 +600,7 @@ test("an edit merges onto its card, checked again, and the owner can revert it",
     [hashCode("PV-ZZZZZZ")]: { name: "Nobody" },
   };
   const out = applyCardEdits(wall, { edits, owners });
-  const mei = out.find((c) => c.place === 1);
+  const mei = out.find((c) => c.band === "gold");
   assert.equal(mei.name, "Meimei");
   assert.equal(mei.tagline, "hello");
   assert.equal(mei.accent, "sky");
@@ -608,8 +608,8 @@ test("an edit merges onto its card, checked again, and the owner can revert it",
   // Off VRChat's hosts: that one field is dropped, the rest of the edit stays.
   assert.equal("avatar_url" in mei, false);
   assert.equal(mei.band, "gold");
-  assert.equal(out.find((c) => c.place === 2).name, "Bo");
-  assert.equal(wall[0].name, "Mei", "the input is not mutated");
+  assert.equal(out.find((c) => c.name !== "Meimei").name, "Bo");
+  assert.ok(wall.some((c) => c.name === "Mei"), "the input is not mutated");
 
   for (const reverts of [["Mei"], ["meimei"], [key.toUpperCase()]]) {
     assert.deepEqual(applyCardEdits(wall, { edits, owners, reverts }), wall, String(reverts));

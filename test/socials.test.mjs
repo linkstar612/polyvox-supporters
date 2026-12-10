@@ -18,7 +18,8 @@ import {
   socialUrl,
 } from "../card-edit.mjs";
 import { applyCardEdits, buildWall, hashCode, ladderByCode } from "../cards.mjs";
-import { LADDER, ladderFor, ladderReaches, resolveLadder } from "../ladder.mjs";
+import { LADDER, ladderReaches } from "../ladder.mjs";
+import { BANDS } from "../cards.mjs";
 import { canonicalBodyOfSigned, codeHash, donationCode, handleCard } from "../worker/card-route.js";
 
 test("the platform list is D1001's, in order", () => {
@@ -27,7 +28,7 @@ test("the platform list is D1001's, in order", () => {
     ["x", "bluesky", "youtube", "twitch", "tiktok", "bilibili", "pixiv", "booth", "instagram", "vrchat"],
   );
   assert.equal(CARD_LIMITS.socials, 3);
-  assert.deepEqual(CARD_PRESETS.perk_tiers, { socials: "supporter", frame: "patron", accent_hex: "patron" });
+  assert.deepEqual(CARD_PRESETS.perk_tiers, { socials: "silver", frame: "platinum", accent_hex: "platinum" });
   // The catalog the app reads carries ids and labels, never a pattern or URL.
   assert.ok(CARD_PRESETS.social_platforms.every((p) => Object.keys(p).join() === "id,label"));
 });
@@ -124,21 +125,15 @@ test("Patron perks: a frame from the list and one #rrggbb accent", () => {
   }
 });
 
-test("the ladder: Supporter at $5 a month or $25 total, Patron at $10 or $100", () => {
-  assert.equal(ladderFor({ totalUsd: 10 }), "friend");
-  assert.equal(ladderFor({ totalUsd: 24.99 }), "friend");
-  assert.equal(ladderFor({ totalUsd: 25 }), "supporter");
-  assert.equal(ladderFor({ totalUsd: 3, monthlyUsd: 5 }), "supporter");
-  assert.equal(ladderFor({ totalUsd: 10, monthlyUsd: 10 }), "patron");
-  assert.equal(ladderFor({ totalUsd: 100 }), "patron");
-  assert.ok(ladderReaches("patron", "supporter"));
-  assert.ok(!ladderReaches("friend", "supporter"));
-  assert.ok(!ladderReaches("mystery", "supporter"));
-  const moved = resolveLadder({ supporter: { total_usd: 30 }, patron: { monthly_usd: "x" } });
-  assert.equal(moved[1].total_usd, 30);
-  assert.equal(moved[1].monthly_usd, 5);
-  assert.equal(moved[2].monthly_usd, LADDER[2].monthly_usd);
-  assert.equal(ladderFor({ totalUsd: 25 }, moved), "friend");
+test("the ladder is the bands: one list, Bronze to Diamond", () => {
+  assert.deepEqual(LADDER, BANDS.map((b) => b.id));
+  assert.ok(ladderReaches("platinum", "silver"));
+  assert.ok(ladderReaches("silver", "silver"));
+  assert.ok(!ladderReaches("bronze", "silver"));
+  assert.ok(!ladderReaches("gold", "platinum"));
+  assert.ok(!ladderReaches("mystery", "silver"));
+  // The old step names reach nothing above Bronze.
+  assert.ok(!ladderReaches("patron", "silver"));
 });
 
 const rec = (over) => ({ name: "", platform: "kofi", month: "2026-12", usd: 5, recurring: false, link: "", ...over });
@@ -147,10 +142,11 @@ test("the wall carries the ladder, and a perk above it is dropped", () => {
   const wall = buildWall([
     rec({ name: "Ann", usd: 30, note: "PV-AAAAAA" }),
     rec({ name: "Bo", usd: 5, note: "PV-BBBBBB" }),
-    rec({ name: "Cy", usd: 12, recurring: true, note: "PV-CCCCCC" }),
+    rec({ name: "Cy", usd: 60, recurring: true, note: "PV-CCCCCC" }),
   ]);
   const by = Object.fromEntries(wall.map((c) => [c.name, c.ladder]));
-  assert.deepEqual(by, { Ann: "supporter", Bo: "friend", Cy: "patron" });
+  assert.deepEqual(by, { Ann: "gold", Bo: "bronze", Cy: "platinum" });
+  assert.ok(wall.every((c) => c.ladder === c.band), "the ladder step is the band");
 
   const owners = new Map([
     [hashCode("PV-AAAAAA"), "ann"],
@@ -158,8 +154,8 @@ test("the wall carries the ladder, and a perk above it is dropped", () => {
     [hashCode("PV-CCCCCC"), "cy"],
   ]);
   assert.deepEqual(ladderByCode(owners, wall), {
-    [hashCode("PV-AAAAAA")]: "supporter",
-    [hashCode("PV-CCCCCC")]: "patron",
+    [hashCode("PV-AAAAAA")]: "gold",
+    [hashCode("PV-CCCCCC")]: "platinum",
   });
 
   const ask = {
@@ -175,13 +171,13 @@ test("the wall carries the ladder, and a perk above it is dropped", () => {
     [hashCode("PV-CCCCCC")]: ask,
   };
   const out = Object.fromEntries(applyCardEdits(wall, { edits, owners }).map((c) => [c.name, c]));
-  // Supporter: socials yes, Patron perks no.
+  // Gold: socials yes, Platinum perks no.
   assert.deepEqual(out.Ann.socials, [{ platform: "x", handle: "ann_vr", url: "https://x.com/ann_vr" }]);
   assert.equal(out.Ann.frame, undefined);
   assert.equal(out.Ann.accent_hex, undefined);
-  // Friend: none of them.
+  // Bronze: none of them.
   assert.equal(out.Bo.socials, undefined);
-  // Patron: all of them.
+  // Platinum: all of them.
   assert.equal(out.Cy.frame, "lantern");
   assert.equal(out.Cy.accent_hex, "#123456");
   assert.equal(out.Cy.socials.length, 1);
@@ -243,23 +239,23 @@ async function post(body, github) {
 
 const SOCIALS = { socials: [{ platform: "bluesky", handle: "me.bsky.social" }], adult: true };
 
-test("the doorman refuses socials on a Friend card and writes nothing", async () => {
+test("the doorman refuses socials on a Bronze card and writes nothing", async () => {
   const license = await licenseText();
   const key = await codeHash(await donationCode(license));
   const github = fakeGitHub({ card_codes: [key] });
   const r = await post({ license, ...SOCIALS }, github);
   assert.equal(r.status, 403);
-  assert.deepEqual(r.body, { error: "tier_required", field: "socials", need: "supporter" });
+  assert.deepEqual(r.body, { error: "tier_required", field: "socials", need: "silver" });
   assert.equal(github.files.has("card-edits.json"), false);
 });
 
-test("the doorman refuses Patron perks on a Supporter card, and takes socials", async () => {
+test("the doorman refuses Platinum perks on a Silver card, and takes socials", async () => {
   const license = await licenseText();
   const key = await codeHash(await donationCode(license));
-  const github = fakeGitHub({ card_codes: [key], card_ladder: { [key]: "supporter" } });
+  const github = fakeGitHub({ card_codes: [key], card_ladder: { [key]: "silver" } });
   const frame = await post({ license, frame: "aurora" }, github);
   assert.equal(frame.status, 403);
-  assert.deepEqual(frame.body, { error: "tier_required", field: "frame", need: "patron" });
+  assert.deepEqual(frame.body, { error: "tier_required", field: "frame", need: "platinum" });
   const ok = await post({ license, ...SOCIALS }, github);
   assert.equal(ok.status, 200);
   const stored = JSON.parse(github.files.get("card-edits.json")).edits[key];

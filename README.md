@@ -94,11 +94,12 @@ September 2026 predate `at`, so those months can only be won on the 1st.
 
 ## Wall order and bands
 
-The wall is ranked by what each person has given in total, across every rail
-(R-DON.14). `place` is 1 for the most and the supporters array is published in
-that order; a tie goes to more months supported, then the earlier `since`, then
-the name. `band` reads the same total against five steps named after Google
-Play's tiers, which the app draws as materials:
+The wall is published longest-standing first: the earliest `since`, then more
+months supported, then the name (`wallOrder` in `cards.mjs`). The amount never
+decides the order (owner, 2026-12-10, "Go with the wall plan": thank everyone,
+rank no one). The old `place` field (R-DON.14, 1 = most given) is no longer
+published. `band` reads the total given on every rail against five steps named
+after Google Play's tiers, which the app draws as materials:
 
 | band | total |
 |---|---|
@@ -156,7 +157,7 @@ To revert a card, add its name (as paid or as edited) or its key to
 `overrides.json` -> `card_edit_reverts`. The supporter can clear their own
 edit with `{"clear": true}`.
 
-## Social links, Patron looks and the ladder (R-OSL.3, D1001)
+## Social links, Platinum looks and the band ladder (R-OSL.3, D1001)
 
 A card can list up to three social links, one per platform, from a fixed
 list: X, Bluesky, YouTube, Twitch, TikTok, Bilibili, pixiv, BOOTH, Instagram
@@ -167,17 +168,19 @@ the wall publishes only links built this way. Socials need the 18+ box
 (`adult: true`): the supporter says they are 18 or older before their links
 go up.
 
-Patron cards can also pick an animated frame (`shimmer`, `aurora`, `lantern`)
+Platinum cards can also pick an animated frame (`shimmer`, `aurora`, `lantern`)
 and one custom accent colour (`accent_hex`, `#rrggbb`).
 
-Who may set what follows the ladder, worked out from the same payments as the
-wall: Friend from any gift, Supporter at $5 a month or $25 in total, Patron at
-$10 a month or $100 in total. Socials need Supporter; the frame and the custom
-accent need Patron. The aggregator publishes each editable card's step as
+Who may set what follows the card's band: there is one ladder, Bronze to
+Diamond, and every payment on every rail counts toward it (owner,
+2026-12-10). The old Friend / Supporter / Patron steps are gone, so
+"Supporter" names only the store membership. Socials need Silver; the frame
+and the custom accent need Platinum (`PERK_TIERS` in `card-edit.mjs`). The
+aggregator publishes each editable card's band above Bronze as
 `manifest.card_ladder` (keyed like `card_codes`), the doorman refuses a perk
 above it with `tier_required` before writing anything, and `applyCardEdits`
-drops it again if the card has since moved down. Move the thresholds in
-`overrides.json` -> `ladder`, for example `{"supporter": {"total_usd": 30}}`.
+drops it again if the card has since moved down. The thresholds are the band
+steps (`overrides.json` -> `bands`); a band once earned never drops.
 
 ## Reporting a card (R-OSL.3)
 

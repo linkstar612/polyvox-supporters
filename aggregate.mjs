@@ -50,7 +50,6 @@ import {
   ladderByCode,
 } from "./cards.mjs";
 import { CARD_PRESETS } from "./card-edit.mjs";
-import { resolveLadder } from "./ladder.mjs";
 import { withoutReported } from "./reports.mjs";
 import { buildTrain } from "./train.mjs";
 
@@ -300,14 +299,12 @@ const eras = new Map(mintTesters.map((t) => [fold(t?.name), String(t?.badge ?? "
 // bands-earned.json, so raising a step never lowers anybody already on it.
 const bands = resolveBands(overrides.bands ?? {});
 const earnedFile = await read("bands-earned.json", { earned: {} });
-// R-OSL.3: the ladder steps that gate a card's perks, moved the same way
-// (overrides.json -> `ladder`), and published so the app's editor shows what
-// each step needs.
-const ladder = resolveLadder(overrides.ladder ?? {});
+// R-OSL.3: a card's perks are gated by its band (ladder.mjs), so the band
+// steps above are the only thresholds; there is no separate ladder.
 
 manifest.achievements = ACHIEVEMENTS;
 manifest.bands = bands;
-manifest.ladder = ladder;
+delete manifest.ladder;
 manifest.supporters = buildWall(
   [...records, ...applyAliases(afdianWall, overrides.aliases ?? {})],
   {
@@ -317,7 +314,6 @@ manifest.supporters = buildWall(
   cardStyles: overrides.card_styles ?? {},
   bands,
   earned: earnedFile.earned ?? {},
-  ladder,
 });
 const earnedNext = updateEarned(
   earnedFile.earned ?? {},

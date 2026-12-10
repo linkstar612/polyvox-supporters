@@ -107,16 +107,16 @@ export const SOCIAL_PLATFORMS = [
 
 const PLATFORMS = new Map(SOCIAL_PLATFORMS.map((p) => [p.id, p]));
 
-/// Animated card frames, Patron and up (D1001). Ids are permanent.
+/// Animated card frames, Platinum and up (D1001). Ids are permanent.
 export const CARD_FRAMES = [{ id: "shimmer" }, { id: "aurora" }, { id: "lantern" }];
 const FRAME_IDS = new Set(CARD_FRAMES.map((f) => f.id));
 
-/// A custom accent, Patron and up: one opaque sRGB color, `#rrggbb`.
+/// A custom accent, Platinum and up: one opaque sRGB color, `#rrggbb`.
 const ACCENT_HEX = /^#[0-9a-f]{6}$/;
 
-/// Which ladder step each perk needs (ladder.mjs). The doorman refuses an edit
-/// that asks for more than the card's step; the aggregator drops it again.
-export const PERK_TIERS = { socials: "supporter", frame: "patron", accent_hex: "patron" };
+/// Which band each perk needs (ladder.mjs). The doorman refuses an edit that
+/// asks for more than the card's band; the aggregator drops it again.
+export const PERK_TIERS = { socials: "silver", frame: "platinum", accent_hex: "platinum" };
 
 /** A handle as the wall stores it, or null when the platform refuses it. One
  *  leading "@" is dropped; nothing else is changed but case where the

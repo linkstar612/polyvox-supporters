@@ -11,13 +11,19 @@
 //            card it understands.
 //   level    1 to 4, from how many distinct months they have supported in. A
 //            duration; apps from before `band` color the card by it.
-//   place    1 for whoever has given the most in total, then down the wall
-//            (R-DON.14). The supporters array is published in this order.
-//   band     bronze, silver, gold, platinum or diamond, from that same total
+//   band     bronze, silver, gold, platinum or diamond, from the total given
+//            on every rail
 //            (`BANDS`, moved by overrides.json -> `bands`). A band once earned
 //            is kept in bands-earned.json, so a raised step never lowers a
-//            card (R-OJJ.10). The order and the band show a range; the total
-//            itself never reaches this file.
+//            card (R-OJJ.10). The band shows a range; the total itself never
+//            reaches this file. It is also the card's `ladder`: the step that
+//            gates its perks (ladder.mjs).
+//
+// The supporters array is published longest-standing first (first month
+// supported, then most months, then name), never by amount: the wall thanks
+// everyone rather than ranking givers (supporters-wall plan, owner
+// 2026-12-10). The old `place` field (1 = most given, R-DON.14) is no longer
+// published; an app that still reads it falls back to name order.
 //   badges   trophy ids from manifest.achievements. The first donation earns
 //            one by itself, which is the point: a wall you can join.
 //
@@ -27,7 +33,7 @@
 import { createHash } from "node:crypto";
 
 import { checkEdit, perksBeyond, socialUrl } from "./card-edit.mjs";
-import { LADDER, ladderFor, ladderReaches } from "./ladder.mjs";
+import { ladderReaches } from "./ladder.mjs";
 
 /// Every trophy the wall can show. `color` is the trophy's own, not the card's.
 /// Ids are permanent: unlock rows and installed apps key on them, so a trophy
@@ -303,8 +309,6 @@ export function buildWall(records, options = {}) {
     // R-OJJ.10: the thresholds in force, and the band each card already earned.
     bands = BANDS,
     earned = {},
-    // R-OSL.3: the ladder steps in force (ladder.mjs, overrides.json -> ladder).
-    ladder = LADDER,
   } = options;
   const earnedBand = (name) => earned?.[fold(name)]?.band;
   const styles = new Map(
@@ -353,6 +357,10 @@ export function buildWall(records, options = {}) {
     const months = [...p.months].sort();
     const rails = [...p.rails].sort();
     const style = p.style || styleFor(p.name);
+    // Never lower than the band already earned, whatever today's steps say.
+    const band = earnedBand(p.name)
+      ? higherBand(earnedBand(p.name), bandFor(p.usd, bands))
+      : bandFor(p.usd, bands);
     return {
       name: p.name,
       tier,
@@ -363,18 +371,9 @@ export function buildWall(records, options = {}) {
       platform: p.platform,
       rails,
       level: levelFor(months.length),
-      // Set once the wall is sorted, below.
-      place: 0,
-      // Never lower than the band already earned, whatever today's steps say.
-      band: earnedBand(p.name)
-        ? higherBand(earnedBand(p.name), bandFor(p.usd, bands))
-        : bandFor(p.usd, bands),
-      // R-OSL.3: friend, supporter or patron, which gates the card's perks.
-      // Like the band it shows a range and never the figure.
-      ladder: ladderFor(
-        { totalUsd: p.usd, monthlyUsd: Math.max(0, ...p.recurringByMonth.values()) },
-        ladder,
-      ),
+      band,
+      // R-OSL.3: the step that gates the card's perks is its band (ladder.mjs).
+      ladder: band,
       badges: badgesFor({
         name: p.name,
         rails,
@@ -392,22 +391,23 @@ export function buildWall(records, options = {}) {
     };
   });
 
-  // Most given first (R-DON.14). A tie goes to whoever supported in more
-  // months, then to whoever came first, then to the name, so the order never
-  // depends on which rail answered first. The totals stay in this function:
-  // only the place they produce is published.
-  const totals = new Map([...byPerson.entries()].map(([key, p]) => [key, cents(p.usd)]));
-  cards.sort(
-    (a, b) =>
-      totals.get(fold(b.name)) - totals.get(fold(a.name)) ||
-      Object.keys(b.months).length - Object.keys(a.months).length ||
-      String(a.since).localeCompare(String(b.since)) ||
-      fold(a.name).localeCompare(fold(b.name)),
-  );
-  cards.forEach((card, i) => {
-    card.place = i + 1;
-  });
+  // Longest-standing first (supporters-wall plan, owner 2026-12-10): the
+  // first month supported, then whoever supported in more months, then the
+  // name, so the order never depends on which rail answered first. Nothing
+  // about the amount decides the order.
+  cards.sort(wallOrder);
   return cards;
+}
+
+/// The wall's order: earliest `since` first, then more months, then the name
+/// case-folded. The app's `wallOrder.ts` and the native `wall_order` sort the
+/// same way, so an older manifest reads in the same order too.
+export function wallOrder(a, b) {
+  return (
+    String(a.since ?? "9999").localeCompare(String(b.since ?? "9999")) ||
+    Object.keys(b.months ?? {}).length - Object.keys(a.months ?? {}).length ||
+    fold(a.name).localeCompare(fold(b.name))
+  );
 }
 
 // --- R-OCS.10: tying a donation back to the app that made it -----------------
@@ -604,16 +604,16 @@ export function mergeTesters({ testers = [], prealpha = [], onWall = [] } = {}) 
 
 // --- R-OSL.3: what the doorman needs to know about a code's card ---------------
 
-/// `{ code hash: ladder step }` for every card at Supporter or above, so the
-/// doorman can refuse a perk the card has not reached before it writes
-/// anything. Friend cards are left out: absent reads as Friend. Like
+/// `{ code hash: band }` for every card above Bronze, so the doorman can
+/// refuse a perk the card has not reached before it writes anything. Bronze
+/// cards are left out: absent reads as Bronze. Like
 /// `manifest.unlocks` it is keyed by the hash, so it names nobody.
 export function ladderByCode(owners = new Map(), cards = []) {
   const step = new Map((cards ?? []).map((c) => [fold(c?.name), c?.ladder]));
   const out = {};
   for (const [hash, owner] of owners) {
     const ladder = step.get(owner);
-    if (ladder && ladder !== "friend") out[hash] = ladder;
+    if (ladder && ladder !== "bronze") out[hash] = ladder;
   }
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
 }

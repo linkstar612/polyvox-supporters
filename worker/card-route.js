@@ -204,10 +204,10 @@ export async function handleCard(request, env, { now = Date.now(), keys } = {}) 
   if (manifest.failed) return json({ error: "upstream" }, 502);
   if (!(manifest.data?.card_codes ?? []).includes(key)) return json({ error: "no_card" }, 403);
 
-  // R-OSL.3 (D1001): socials need Supporter, the animated frame and a custom
-  // accent need Patron. The step is the aggregator's (`manifest.card_ladder`,
-  // absent meaning Friend), so it moves with payments and never with the app.
-  const ladder = manifest.data?.card_ladder?.[key] ?? "friend";
+  // R-OSL.3 (D1001): socials need Silver, the animated frame and a custom
+  // accent need Platinum. The band is the aggregator's (`manifest.card_ladder`,
+  // absent meaning Bronze), so it moves with payments and never with the app.
+  const ladder = manifest.data?.card_ladder?.[key] ?? "bronze";
   const beyond = perksBeyond(checked.edit, ladder, ladderReaches)[0];
   if (beyond) return json({ error: "tier_required", field: beyond.field, need: beyond.need }, 403);
 
