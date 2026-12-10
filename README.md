@@ -3,8 +3,8 @@
 Live data for the **Polyvox VRC** Supporters page. The app fetches
 [`manifest.json`](./manifest.json) (a plain public `GET`, no auth) and renders
 the funding-goal bars, the donation links, and the supporter wall from it. A
-GitHub Action rebuilds it — on a schedule for Stripe, and within seconds of a
-Ko-fi donation — so both move without shipping an app update.
+GitHub Action rebuilds it: on a schedule for Stripe, and within seconds of a
+Ko-fi donation: so both move without shipping an app update.
 
 Kept **separate** from the release repo on purpose: this repo holds a Stripe API
 key and a bot that commits on every donation, and neither belongs anywhere near
@@ -14,7 +14,7 @@ the software-update channel.
 
 | File | Role |
 |---|---|
-| `manifest.json` | The live data the app polls (schema 1). Rebuilt by the Action — do not hand-edit goals or supporters. The two top-level `cn_alipay_url` / `cn_wechat_url` keys are the exception: hand-kept payloads of the mainland wallet codes, which `aggregate.mjs` parses and writes back untouched (see the app repo's `docs/CN-QR-DONATION-SETUP.md`). |
+| `manifest.json` | The live data the app polls (schema 1). Rebuilt by the Action: do not hand-edit goals or supporters. The two top-level `cn_alipay_url` / `cn_wechat_url` keys are the exception: hand-kept payloads of the mainland wallet codes, which `aggregate.mjs` parses and writes back untouched (see the app repo's `docs/CN-QR-DONATION-SETUP.md`). |
 | `aggregate.mjs` | Folds Stripe + Afdian + `ledger.json` + `overrides.json` into the goal totals and the wall, and pulls the tester roster from the license mint. |
 | `goals.mjs` | Sums each goal bar. A `monthly` goal counts the current UTC month only (see [Goal totals](#goal-totals)). |
 | `afdian.mjs` | The Afdian (爱发电) rail: signing, paging, and the order/sponsor split. Importable with no side effects, which is what makes it testable. |
@@ -47,7 +47,7 @@ Stripe ◀──polled by the cron───────────────�
 ```
 
 Ko-fi is push-only with no read API, and its webhook cannot set an
-`Authorization` header — which is exactly what `repository_dispatch` needs.
+`Authorization` header: which is exactly what `repository_dispatch` needs.
 That gap is the only reason the Worker exists.
 
 ## Goal totals
@@ -158,26 +158,26 @@ edit with `{"clear": true}`.
 
 ## One-time setup
 
-1. **Restricted Stripe key** — Dashboard → Developers → API keys → *Create
+1. **Restricted Stripe key**: Dashboard → Developers → API keys → *Create
    restricted key*. Grant **read** on *Checkout Sessions* and *Invoices*;
    everything else **None**, including *Payment Intents* and *Subscriptions*.
    `stripe.mjs` only ever lists Checkout Sessions and paid invoices, and reads
    `payment_intent` as the plain string id the list
-   response already carries — it never expands or retrieves the intent, so
+   response already carries: it never expands or retrieves the intent, so
    granting that permission would widen the key for nothing. Copy the
    `rk_live_…`. Never use your `sk_live_` secret key here.
 2. Add it here as a secret: **Settings → Secrets and variables → Actions → New
    repository secret**, named `STRIPE_RESTRICTED_KEY`. Never commit the key.
-3. **Map your links to goals** — edit `LINK_TO_GOAL` at the top of
+3. **Map your links to goals**: edit `LINK_TO_GOAL` at the top of
    `aggregate.mjs` with your Payment Link ids. That is the **`plink_…`** on the
-   link's own page (or `GET /v1/payment_links`) — *not* the `buy.stripe.com/…`
+   link's own page (or `GET /v1/payment_links`): *not* the `buy.stripe.com/…`
    slug from the address bar. Anything unmapped (quick-donate tiers, custom
    amount) funds `living`.
-4. **Deploy the Ko-fi doorman** — instructions are in the header comment of
+4. **Deploy the Ko-fi doorman**: instructions are in the header comment of
    [`worker/kofi-doorman.js`](./worker/kofi-doorman.js).
 5. **Add the name field to checkout** (this is what makes the wall opt-in for
    Stripe): on each Payment Link, add an **optional** text custom field with the
-   key `displayname`, labelled something like *"Name for the supporters wall
+   key `displayname`, labeled something like *"Name for the supporters wall
    (leave blank to stay anonymous)"*. Blank is anonymous; the money still counts. Stripe derives the field key from the label and permits alphanumerics only, so a label of "Display name" yields the key displayname, with no underscore; it must match NAME_FIELD in aggregate.mjs.
 6. Run it once: **Actions → aggregate-supporters → Run workflow**.
 7. **Switch on custom amounts** (the app's "Custom amount" field): deploy
@@ -206,7 +206,7 @@ edit with `{"clear": true}`.
    `worker/donate` asks for it on custom amounts itself
    (`request_three_d_secure=any`). A card with no 3D Secure still pays.
 
-Until the Stripe secret exists the Action still runs — it just skips the Stripe
+Until the Stripe secret exists the Action still runs. It just skips the Stripe
 rail and applies the ledger and overrides. Nothing breaks.
 
 ## Point the app at it
@@ -241,7 +241,7 @@ are hand-appended. Add an entry to `ledger.json` and let the Action rebuild:
 }
 ```
 
-`id` must be unique — it is the dedupe key. `name: ""` counts toward the goal
+`id` must be unique: it is the dedupe key. `name: ""` counts toward the goal
 without naming anyone. `at` is the payment time from the receipt, with its zone
 (a bare `2026-07-12` works when there is no time); it must fall inside `month`.
 Leave it off and the entry still counts, but its month can then only be won on
@@ -260,8 +260,8 @@ named gets `name` set by hand, as below.
 
 ### …including a Stripe payment that predates the poller
 
-If you record a **Stripe** payment by hand — one that arrived before
-`STRIPE_RESTRICTED_KEY` was configured — add its PaymentIntent as `stripe_pi`:
+If you record a **Stripe** payment by hand. One that arrived before
+`STRIPE_RESTRICTED_KEY` was configured: add its PaymentIntent as `stripe_pi`:
 
 ```json
 { "id": "stripe:pi_3Twkkw…", "platform": "stripe", "…": "…",
@@ -274,7 +274,7 @@ the ledger knows a `pi_…` and the poller sees a `cs_…`, so they cannot match
 
 ### Naming someone later
 
-Everyone in `ledger.json` with `name: ""` is anonymous — counted, never shown.
+Everyone in `ledger.json` with `name: ""` is anonymous: counted, never shown.
 To name them once they have said yes, set `name` on **every** entry that is
 theirs (that is what groups a person across months) and let the Action rebuild.
 Removing a name is the same edit in reverse.
@@ -518,7 +518,7 @@ public file.
 - **Nobody is named without opting in.** Ko-fi's `is_public` flag and Stripe's
   blank-able `displayname` field are the two consent gates, and
   `ledger-append.mjs` allowlists the fields that may be written at all. The
-  donor's Ko-fi *message* is never forwarded — it was written to the developer,
+  donor's Ko-fi *message* is never forwarded. It was written to the developer,
   not to a public wall.
 - **`manifest.json` is rebuilt, not patched.** A name added to it by hand will
   be gone on the next run; put the payment in `ledger.json`.
@@ -527,4 +527,4 @@ public file.
   in `ledger.json`.
 - **Cron lag**: GitHub's free scheduler runs 10–45 min late and skips under
   load, so Stripe donations show within ~an hour. The Ko-fi path does not wait
-  on cron — it dispatches immediately.
+  on cron: it dispatches immediately.
