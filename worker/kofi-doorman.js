@@ -34,8 +34,11 @@
 //
 // `/card` is the third (R-OJJ.11): a supporter's own edit to their own card,
 // proven by their license file. It needs no new secret; see card-route.js.
+// `/report` is the fourth (R-OSL.3): a report of a wall card, which hides it
+// until the owner looks. No new secret either; see report-route.js.
 
 import { handleCard } from "./card-route.js";
+import { handleReport } from "./report-route.js";
 
 export default {
   async fetch(request, env) {
@@ -49,6 +52,10 @@ export default {
     // Routed before the Ko-fi branch, which reads every other POST as a form.
     if (path === "/card") {
       return handleCard(request, env);
+    }
+    // R-OSL.3 (D1001): a report of a wall card, from the app or the site.
+    if (path === "/report") {
+      return handleReport(request, env);
     }
 
     let event;

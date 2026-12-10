@@ -18,7 +18,7 @@ on:
     types: [kofi-donation, stripe-payment]
   push:
     branches: [main]
-    paths: [ledger.json, overrides.json, bands-earned.json, card-edits.json, "*.mjs"]
+    paths: [ledger.json, overrides.json, bands-earned.json, card-edits.json, reports.json, "*.mjs"]
   schedule:
     - cron: "17,47 * * * *" # ~2x/hour, off :00/:30 to dodge the scheduler herd
   workflow_dispatch: {}

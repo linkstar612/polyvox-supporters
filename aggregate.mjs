@@ -47,8 +47,12 @@ import {
   updateEarned,
   applyCardEdits,
   cardCodes,
+  ladderByCode,
 } from "./cards.mjs";
 import { CARD_PRESETS } from "./card-edit.mjs";
+import { resolveLadder } from "./ladder.mjs";
+import { withoutReported } from "./reports.mjs";
+import { buildTrain } from "./train.mjs";
 
 const BANDS_EARNED_COMMENT =
   "The highest band each supporter has reached, keyed by the case-folded card name, at the thresholds in force when they reached it (R-OJJ.10). aggregate.mjs reads it, shows the higher of this and today's band, and writes it back; an entry is never removed by a run, so a later rise in overrides.json -> bands never lowers anybody already on a band. Editing an entry by hand is how the owner corrects one (a refund, a merge).";
@@ -296,9 +300,14 @@ const eras = new Map(mintTesters.map((t) => [fold(t?.name), String(t?.badge ?? "
 // bands-earned.json, so raising a step never lowers anybody already on it.
 const bands = resolveBands(overrides.bands ?? {});
 const earnedFile = await read("bands-earned.json", { earned: {} });
+// R-OSL.3: the ladder steps that gate a card's perks, moved the same way
+// (overrides.json -> `ladder`), and published so the app's editor shows what
+// each step needs.
+const ladder = resolveLadder(overrides.ladder ?? {});
 
 manifest.achievements = ACHIEVEMENTS;
 manifest.bands = bands;
+manifest.ladder = ladder;
 manifest.supporters = buildWall(
   [...records, ...applyAliases(afdianWall, overrides.aliases ?? {})],
   {
@@ -308,6 +317,7 @@ manifest.supporters = buildWall(
   cardStyles: overrides.card_styles ?? {},
   bands,
   earned: earnedFile.earned ?? {},
+  ladder,
 });
 const earnedNext = updateEarned(
   earnedFile.earned ?? {},
@@ -358,12 +368,36 @@ if (testers.length || Array.isArray(manifest.testers)) manifest.testers = tester
 const owners = cardCodes(records);
 manifest.card_codes = [...owners.keys()].sort();
 manifest.card_presets = CARD_PRESETS;
+// R-OSL.3: the step of each code's card, for the doorman's perk check.
+manifest.card_ladder = ladderByCode(owners, manifest.supporters);
 const cardEdits = await read("card-edits.json", { edits: {} });
-manifest.supporters = applyCardEdits(manifest.supporters, {
+const paidWall = manifest.supporters;
+manifest.supporters = applyCardEdits(paidWall, {
   edits: cardEdits.edits ?? {},
   owners,
   reverts: overrides.card_edit_reverts ?? [],
 });
+
+// R-OSL.3 (D1001): a reported card is off the wall until the owner reviews it
+// (reports.mjs). The count is published so the page can say some are hidden.
+const editAt = new Map();
+for (const [hash, edit] of Object.entries(cardEdits.edits ?? {})) {
+  const owner = owners.get(hash);
+  const at = Date.parse(edit?.at ?? "");
+  if (owner && !Number.isNaN(at)) editAt.set(owner, at);
+}
+const reportsFile = await read("reports.json", { reports: {} });
+const reported = withoutReported(paidWall, manifest.supporters, {
+  reports: reportsFile.reports ?? {},
+  reviews: overrides.report_reviews ?? {},
+  editAt,
+});
+manifest.supporters = reported.wall;
+manifest.hidden_cards = reported.hidden;
+if (reported.hidden) console.log(`Reported cards hidden until reviewed: ${reported.hidden}`);
+
+// R-OSL.4 (D1002): the goal train, from the same records the goals count.
+manifest.train = buildTrain(records, overrides.train ?? null, { nowMs: Date.now() });
 
 // The custom-amount minter (worker/donate) is published on the Stripe link
 // only while it answers /health: the app draws its amount field off

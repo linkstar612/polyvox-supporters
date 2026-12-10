@@ -26,7 +26,8 @@
 
 import { createHash } from "node:crypto";
 
-import { checkEdit } from "./card-edit.mjs";
+import { checkEdit, perksBeyond, socialUrl } from "./card-edit.mjs";
+import { LADDER, ladderFor, ladderReaches } from "./ladder.mjs";
 
 /// Every trophy the wall can show. `color` is the trophy's own, not the card's.
 /// Ids are permanent: unlock rows and installed apps key on them, so a trophy
@@ -302,6 +303,8 @@ export function buildWall(records, options = {}) {
     // R-OJJ.10: the thresholds in force, and the band each card already earned.
     bands = BANDS,
     earned = {},
+    // R-OSL.3: the ladder steps in force (ladder.mjs, overrides.json -> ladder).
+    ladder = LADDER,
   } = options;
   const earnedBand = (name) => earned?.[fold(name)]?.band;
   const styles = new Map(
@@ -327,8 +330,12 @@ export function buildWall(records, options = {}) {
       firstOfMonth: false,
       link: "",
       style: "",
+      recurringByMonth: new Map(),
     };
     if (r.platform) person.rails.add(String(r.platform));
+    if (r.recurring) {
+      person.recurringByMonth.set(r.month, (person.recurringByMonth.get(r.month) ?? 0) + r.usd);
+    }
     person.months.add(r.month);
     person.usd += r.usd;
     person.entries += 1;
@@ -362,6 +369,12 @@ export function buildWall(records, options = {}) {
       band: earnedBand(p.name)
         ? higherBand(earnedBand(p.name), bandFor(p.usd, bands))
         : bandFor(p.usd, bands),
+      // R-OSL.3: friend, supporter or patron, which gates the card's perks.
+      // Like the band it shows a range and never the figure.
+      ladder: ladderFor(
+        { totalUsd: p.usd, monthlyUsd: Math.max(0, ...p.recurringByMonth.values()) },
+        ladder,
+      ),
       badges: badgesFor({
         name: p.name,
         rails,
@@ -477,7 +490,17 @@ export function cardCodes(records) {
 }
 
 /// The fields a card edit can carry, in the order card-edit.mjs checks them.
-const EDIT_FIELDS = ["name", "tagline", "accent", "background", "avatar_url"];
+const EDIT_FIELDS = ["name", "tagline", "accent", "background", "avatar_url", "frame", "accent_hex"];
+
+/// One stored edit, checked again field by field so one bad value drops that
+/// field and keeps the rest. Socials are checked together with the 18+ box
+/// they need (D1001).
+function checkStoredEdit(raw) {
+  const edit = {};
+  for (const f of EDIT_FIELDS) Object.assign(edit, checkEdit({ [f]: raw?.[f] }).edit ?? {});
+  Object.assign(edit, checkEdit({ socials: raw?.socials, adult: raw?.adult }).edit ?? {});
+  return edit;
+}
 
 /// The wall with each supporter's own edit applied (R-OJJ.11).
 ///
@@ -498,10 +521,7 @@ export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts 
   for (const [hash, raw] of Object.entries(edits ?? {})) {
     const owner = owners.get(hash);
     if (!owner || struck.has(fold(hash))) continue;
-    // Field by field, so one bad value drops that field and keeps the rest.
-    const edit = {};
-    for (const f of EDIT_FIELDS) Object.assign(edit, checkEdit({ [f]: raw?.[f] }).edit ?? {});
-    byOwner.set(owner, edit);
+    byOwner.set(owner, checkStoredEdit(raw));
   }
   if (!byOwner.size) return cards ?? [];
   const taken = new Set((cards ?? []).map((c) => fold(c?.name)));
@@ -514,8 +534,20 @@ export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts 
       out.name = edit.name;
       taken.add(fold(edit.name));
     }
+    // R-OSL.3: a perk above the card's ladder step is dropped here even if the
+    // doorman let it through (the step can fall when a subscription lapses).
+    const beyond = new Set(perksBeyond(edit, c?.ladder, ladderReaches).map((p) => p.field));
     for (const f of EDIT_FIELDS.slice(1)) {
-      if (edit[f]) out[f] = edit[f];
+      if (edit[f] && !beyond.has(f)) out[f] = edit[f];
+    }
+    // The link is built from the platform's own pattern here, so what the wall
+    // publishes is never a URL anybody typed.
+    if (edit.socials && !beyond.has("socials")) {
+      out.socials = edit.socials.map(({ platform, handle }) => ({
+        platform,
+        handle,
+        url: socialUrl(platform, handle),
+      }));
     }
     return out;
   });
@@ -568,4 +600,20 @@ export function mergeTesters({ testers = [], prealpha = [], onWall = [] } = {}) 
       String(a.name).localeCompare(String(b.name)),
   );
   return out;
+}
+
+// --- R-OSL.3: what the doorman needs to know about a code's card ---------------
+
+/// `{ code hash: ladder step }` for every card at Supporter or above, so the
+/// doorman can refuse a perk the card has not reached before it writes
+/// anything. Friend cards are left out: absent reads as Friend. Like
+/// `manifest.unlocks` it is keyed by the hash, so it names nobody.
+export function ladderByCode(owners = new Map(), cards = []) {
+  const step = new Map((cards ?? []).map((c) => [fold(c?.name), c?.ladder]));
+  const out = {};
+  for (const [hash, owner] of owners) {
+    const ladder = step.get(owner);
+    if (ladder && ladder !== "friend") out[hash] = ladder;
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
 }

@@ -24,7 +24,8 @@
 // `card_edit_reverts`. The Worker never writes overrides.json, so it can never
 // race a hand edit there.
 
-import { CARD_EDIT_INTERVAL_S, checkEdit } from "../card-edit.mjs";
+import { CARD_EDIT_INTERVAL_S, checkEdit, perksBeyond } from "../card-edit.mjs";
+import { ladderReaches } from "../ladder.mjs";
 
 /// The two Ed25519 public keys every shipped build verifies against
 /// (crates/polyvox-license/src/lib.rs, PUBLIC_KEY_HEX then MINT_PUBLIC_KEY_HEX).
@@ -43,7 +44,7 @@ const MANIFEST_PATH = "manifest.json";
 const EDITS_COMMENT =
   "Card edits supporters made from inside Polyvox (R-OJJ.11), written by the doorman Worker's POST /card and merged by aggregate.mjs. Keyed by SHA-256 of the app's donation code, the same key manifest.unlocks uses. Each value is the fields that supporter chose and when. To revert a card, add its name or key to overrides.json -> card_edit_reverts; deleting an entry here also works, but the supporter can send it again.";
 
-const json = (body, status = 200, extra = {}) =>
+export const json = (body, status = 200, extra = {}) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json", ...extra },
@@ -122,7 +123,7 @@ export const codeHash = async (code) => hex(await sha256(new TextEncoder().encod
 
 // --- GitHub ------------------------------------------------------------------
 
-function gh(env, path, init = {}) {
+export function gh(env, path, init = {}) {
   return fetch(`https://api.github.com/repos/${env.GH_REPO}/contents/${path}`, {
     ...init,
     headers: {
@@ -137,7 +138,7 @@ function gh(env, path, init = {}) {
 const fromB64Utf8 = (b64) =>
   new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s+/g, "")), (c) => c.charCodeAt(0)));
 
-function toB64Utf8(text) {
+export function toB64Utf8(text) {
   let bin = "";
   for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b);
   return btoa(bin);
@@ -145,7 +146,7 @@ function toB64Utf8(text) {
 
 /** A repo file's parsed JSON and blob sha, `{ data: null }` when it does not
  *  exist yet, or `{ failed: status }`. */
-async function readRepoJson(env, path) {
+export async function readRepoJson(env, path) {
   const res = await gh(env, path);
   if (res.status === 404) return { data: null, sha: undefined };
   if (!res.ok) return { failed: res.status };
@@ -202,6 +203,13 @@ export async function handleCard(request, env, { now = Date.now(), keys } = {}) 
   const manifest = await readRepoJson(env, MANIFEST_PATH);
   if (manifest.failed) return json({ error: "upstream" }, 502);
   if (!(manifest.data?.card_codes ?? []).includes(key)) return json({ error: "no_card" }, 403);
+
+  // R-OSL.3 (D1001): socials need Supporter, the animated frame and a custom
+  // accent need Patron. The step is the aggregator's (`manifest.card_ladder`,
+  // absent meaning Friend), so it moves with payments and never with the app.
+  const ladder = manifest.data?.card_ladder?.[key] ?? "friend";
+  const beyond = perksBeyond(checked.edit, ladder, ladderReaches)[0];
+  if (beyond) return json({ error: "tier_required", field: beyond.field, need: beyond.need }, 403);
 
   // Read, change, write with the blob sha; a 409 or 422 means somebody else
   // wrote first, so read again. The rate limit lives in the same file, which
