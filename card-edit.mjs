@@ -10,6 +10,11 @@
 // VRChat profile picture URL on VRChat's own image hosts. There is no image
 // upload and no free color, so nothing on the wall is something this repo
 // would have to host or moderate as an image.
+//
+// R-OXB.4, R-OXB.6, R-OXB.7: a card can also wear a nameplate, an emblem, up
+// to three stamps and a chained title. Each is an id from the guild card
+// catalog (card-catalog.mjs, copied from the app), and a title is a list of
+// catalog word ids, never typed text. card-titles.mjs renders and checks it.
 
 /// Accent colors a card may wear. Ids are permanent: card-edits.json and
 /// installed apps key on them, so a color is retuned here and never renamed.
@@ -54,6 +59,31 @@ export const VRCHAT_IMAGE_HOSTS = [
 /// How long a code waits between two accepted edits.
 export const CARD_EDIT_INTERVAL_S = 600;
 
+import { CARD_CATALOG, CARD_FORMS } from "./card-catalog.mjs";
+import { checkLook } from "./card-titles.mjs";
+
+/// Catalog ids are short lowercase words with dots or underscores.
+const CATALOG_ID = /^[a-z0-9][a-z0-9_.]{0,39}$/;
+/// A title's JSON, as the app sends it, stays small.
+const TITLE_JSON_MAX = 512;
+
+/// What the doorman can check without the card: everything but tier, founder
+/// and badge unlocks (the aggregator checks those with the card in hand) and
+/// play progress, which lives on the player's machine (card-titles.mjs).
+export const DOORMAN_PROGRESS = Object.freeze({ trustPlay: true, trustCard: true });
+
+/// What the aggregator checks a card's look against.
+export function cardProgress(card) {
+  const badges = Array.isArray(card?.badges) ? card.badges.map(String) : [];
+  return {
+    trustPlay: true,
+    tier: String(card?.tier ?? ""),
+    founder: Boolean(card?.founder_no) || badges.includes("founder"),
+    founderPlus: Boolean(card?.founder_plus),
+    badges,
+  };
+}
+
 const ACCENT_IDS = new Set(CARD_ACCENTS.map((a) => a.id));
 const BACKGROUND_IDS = new Set(CARD_BACKGROUNDS.map((b) => b.id));
 
@@ -96,7 +126,71 @@ export function isVrchatImage(url) {
  *  first field that is wrong. A field of the wrong type is an error, not a
  *  silent drop: the editor shows what it sent, and a value it never stored
  *  would read as a bug. */
-export function checkEdit(body = {}) {
+/** A title as a request carried it, in its saved shape, or null when the
+ *  shape is wrong. A two-word array is the first release's title and reads as
+ *  the default pattern. */
+export function titleShape(raw) {
+  if (Array.isArray(raw)) {
+    if (raw.length !== 2 || !raw.every((w) => typeof w === "string" && CATALOG_ID.test(w))) return null;
+    return { clauses: [{ pattern: "p.quality_role", words: [...raw] }] };
+  }
+  if (!raw || typeof raw !== "object") return null;
+  let size;
+  try {
+    size = JSON.stringify(raw).length;
+  } catch {
+    return null;
+  }
+  if (size > TITLE_JSON_MAX) return null;
+  const clauses = raw.clauses;
+  if (!Array.isArray(clauses) || clauses.length < 1 || clauses.length > CARD_CATALOG.limits.clauses) return null;
+  const out = { clauses: [] };
+  for (const c of clauses) {
+    if (!c || typeof c !== "object" || typeof c.pattern !== "string" || !CATALOG_ID.test(c.pattern)) return null;
+    if (!Array.isArray(c.words) || c.words.length < 1 || c.words.length > CARD_CATALOG.limits.words) return null;
+    if (!c.words.every((w) => typeof w === "string" && CATALOG_ID.test(w))) return null;
+    out.clauses.push({ pattern: c.pattern, words: [...c.words] });
+  }
+  for (const k of ["join", "agree"]) {
+    const v = raw[k];
+    if (v === undefined || v === null || v === "") continue;
+    if (typeof v !== "string" || !CATALOG_ID.test(v)) return null;
+    out[k] = v;
+  }
+  return out;
+}
+
+/** The look fields of a request: `{ look }` with only the fields it set, or
+ *  `{ error: "invalid_field", field }` for a wrong shape. */
+export function lookShape(body = {}) {
+  const look = {};
+  for (const f of ["plate", "emblem"]) {
+    const raw = body?.[f];
+    if (raw === undefined || raw === null || raw === "") continue;
+    if (typeof raw !== "string" || !CATALOG_ID.test(raw)) return { error: "invalid_field", field: f };
+    look[f] = raw;
+  }
+  const stamps = body?.stamps;
+  if (stamps !== undefined && stamps !== null) {
+    if (
+      !Array.isArray(stamps) ||
+      stamps.length > CARD_CATALOG.limits.stamps ||
+      !stamps.every((s) => typeof s === "string" && CATALOG_ID.test(s))
+    ) {
+      return { error: "invalid_field", field: "stamps" };
+    }
+    if (stamps.length) look.stamps = [...stamps];
+  }
+  const title = body?.title;
+  if (title !== undefined && title !== null) {
+    const t = titleShape(title);
+    if (!t) return { error: "invalid_field", field: "title" };
+    look.title = t;
+  }
+  return { look };
+}
+
+export function checkEdit(body = {}, { progress = DOORMAN_PROGRESS } = {}) {
   const edit = {};
   const text = (field, max) => {
     const raw = body?.[field];
@@ -127,5 +221,13 @@ export function checkEdit(body = {}) {
     pick("accent", ACCENT_IDS) ??
     pick("background", BACKGROUND_IDS) ??
     avatar();
-  return err ?? { edit };
+  if (err) return err;
+  const shaped = lookShape(body);
+  if (shaped.error) return shaped;
+  // A refusal names the item and why, in the codes the app turns into words
+  // (`title_refused:locked:w.patient`, `title_refused:too_long:de`).
+  const refused = checkLook(CARD_CATALOG, CARD_FORMS, shaped.look, progress);
+  if (refused) return { error: "title_refused", field: refused };
+  Object.assign(edit, shaped.look);
+  return { edit };
 }

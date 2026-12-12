@@ -156,6 +156,27 @@ To revert a card, add its name (as paid or as edited) or its key to
 `overrides.json` -> `card_edit_reverts`. The supporter can clear their own
 edit with `{"clear": true}`.
 
+## Guild card titles (R-OXB.4, R-OXB.6, R-OXB.7)
+
+The same `/card` route also takes a nameplate, an emblem, up to three stamps
+and a chained title. Every one is an id from the guild card catalog, and a
+title is a list of word ids in a pattern, never typed text, so the wall can
+only show words the catalog wrote. The catalog is written and translated in
+the app (polyvox-vrc `data/cards`); `card-catalog.mjs` is a copy, refreshed
+with `node card-catalog-sync.mjs <polyvox-vrc>/data/cards`.
+`test/card-titles.test.mjs` fails when the copy renders any title differently
+from the app.
+
+What is checked where. The doorman (`card-edit.mjs`, `card-titles.mjs`)
+refuses a wrong shape as `invalid_field`, and an unknown id, a word in the
+wrong slot, a refused word pair or a title over the length limit in any
+language as `title_refused` with the code the app shows. The aggregator also
+holds the card, so it drops a plate, stamp or title word the card has not
+earned by tier, founder or badge, keeping the rest of the edit. Play progress
+(level, totals, languages, quests, Study and season words) lives on the
+player's machine and is trusted to the editor's own check for now: cosmetic
+only, since every word is still the catalog's.
+
 ## One-time setup
 
 1. **Restricted Stripe key**: Dashboard → Developers → API keys → *Create

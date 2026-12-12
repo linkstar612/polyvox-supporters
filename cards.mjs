@@ -26,7 +26,9 @@
 
 import { createHash } from "node:crypto";
 
-import { checkEdit } from "./card-edit.mjs";
+import { CARD_CATALOG, CARD_FORMS } from "./card-catalog.mjs";
+import { cardProgress, checkEdit, lookShape } from "./card-edit.mjs";
+import { checkLook } from "./card-titles.mjs";
 
 /// Every trophy the wall can show. `color` is the trophy's own, not the card's.
 /// Ids are permanent: unlock rows and installed apps key on them, so a trophy
@@ -478,6 +480,8 @@ export function cardCodes(records) {
 
 /// The fields a card edit can carry, in the order card-edit.mjs checks them.
 const EDIT_FIELDS = ["name", "tagline", "accent", "background", "avatar_url"];
+/// The guild card look (R-OXB.4, R-OXB.6, R-OXB.7), checked per card.
+const LOOK_FIELDS = ["plate", "emblem", "stamps", "title"];
 
 /// The wall with each supporter's own edit applied (R-OJJ.11).
 ///
@@ -501,13 +505,16 @@ export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts 
     // Field by field, so one bad value drops that field and keeps the rest.
     const edit = {};
     for (const f of EDIT_FIELDS) Object.assign(edit, checkEdit({ [f]: raw?.[f] }).edit ?? {});
-    byOwner.set(owner, edit);
+    // The look (R-OXB.4) waits for the card: its tier and badges decide it.
+    const look = {};
+    for (const f of LOOK_FIELDS) Object.assign(look, lookShape({ [f]: raw?.[f] }).look ?? {});
+    byOwner.set(owner, { edit, look });
   }
   if (!byOwner.size) return cards ?? [];
   const taken = new Set((cards ?? []).map((c) => fold(c?.name)));
   return (cards ?? []).map((c) => {
     const key = fold(c?.name);
-    const edit = byOwner.get(key);
+    const { edit, look } = byOwner.get(key) ?? {};
     if (!edit || struck.has(key) || (edit.name && struck.has(fold(edit.name)))) return c;
     const out = { ...c };
     if (edit.name && (fold(edit.name) === key || !taken.has(fold(edit.name)))) {
@@ -516,6 +523,13 @@ export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts 
     }
     for (const f of EDIT_FIELDS.slice(1)) {
       if (edit[f]) out[f] = edit[f];
+    }
+    // Checked against this card, field by field, so a plate the card has not
+    // earned drops the plate and keeps the title.
+    const progress = cardProgress(c);
+    for (const f of LOOK_FIELDS) {
+      if (look[f] === undefined) continue;
+      if (!checkLook(CARD_CATALOG, CARD_FORMS, { [f]: look[f] }, progress)) out[f] = look[f];
     }
     return out;
   });
