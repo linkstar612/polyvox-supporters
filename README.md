@@ -3,10 +3,10 @@
 Live data for the **Polyvox VRC** Supporters page. The app fetches
 [`manifest.json`](./manifest.json) (a plain public `GET`, no auth) and renders
 the funding-goal bars, the donation links, and the supporter wall from it. A
-GitHub Action rebuilds it: on a schedule for Stripe, and within seconds of a
-Ko-fi donation: so both move without shipping an app update.
+GitHub Action rebuilds it on a schedule for Stripe, and within seconds of a
+Ko-fi donation, so both move without shipping an app update.
 
-Kept **separate** from the release repo on purpose: this repo holds a Stripe API
+It's kept **separate** from the release repo on purpose, since this repo holds a Stripe API
 key and a bot that commits on every donation, and neither belongs anywhere near
 the software-update channel.
 
@@ -14,10 +14,10 @@ the software-update channel.
 
 | File | Role |
 |---|---|
-| `manifest.json` | The live data the app polls (schema 1). Rebuilt by the Action: do not hand-edit goals or supporters. The two top-level `cn_alipay_url` / `cn_wechat_url` keys are the exception: hand-kept payloads of the mainland wallet codes, which `aggregate.mjs` parses and writes back untouched (see the app repo's `docs/CN-QR-DONATION-SETUP.md`). |
+| `manifest.json` | The live data the app polls (schema 1). Rebuilt by the Action, so don't hand-edit goals or supporters. The two top-level `cn_alipay_url` / `cn_wechat_url` keys are the exception, hand-kept payloads of the mainland wallet codes, which `aggregate.mjs` parses and writes back untouched (see the app repo's `docs/CN-QR-DONATION-SETUP.md`). |
 | `aggregate.mjs` | Folds Stripe + Afdian + `ledger.json` + `overrides.json` into the goal totals and the wall, and pulls the tester roster from the license mint. |
 | `goals.mjs` | Sums each goal bar. A `monthly` goal counts the current UTC month only (see [Goal totals](#goal-totals)). |
-| `afdian.mjs` | The Afdian (爱发电) rail: signing, paging, and the order/sponsor split. Importable with no side effects, which is what makes it testable. |
+| `afdian.mjs` | The Afdian (爱发电) rail, with signing, paging, and the order/sponsor split. Importable with no side effects, which is what makes it testable. |
 | `test/` | `npm test` (`node --test "test/**/*.test.mjs"`). No dependencies. |
 | `ledger.json` | Append-only record of donations Stripe cannot see. One entry per payment. |
 | `ledger-append.mjs` | Adds one entry from a `repository_dispatch` payload; dedupes and strips anything not allowlisted. |
@@ -47,7 +47,7 @@ Stripe ◀──polled by the cron───────────────�
 ```
 
 Ko-fi is push-only with no read API, and its webhook cannot set an
-`Authorization` header: which is exactly what `repository_dispatch` needs.
+`Authorization` header, which is exactly what `repository_dispatch` needs.
 That gap is the only reason the Worker exists.
 
 ## Goal totals
@@ -67,9 +67,9 @@ and `name: ""`.
 monthly" subscription makes one Checkout Session, at signup, and each renewal
 after that is a paid invoice with `billing_reason: subscription_cycle`.
 `stripe.mjs` books each renewal on the goal and the card of the session that
-started its subscription. The signup invoice is never counted twice: its
+started its subscription. The signup invoice is never counted twice, since its
 session already carries that money. A renewal whose subscription no session
-started is skipped and counted in the run log. Ko-fi renewals are counted too:
+started is skipped and counted in the run log. Ko-fi renewals are counted too, since
 the doorman forwards every `Subscription` payment.
 
 ## First of the month
@@ -88,7 +88,7 @@ the 1st in Beijing counts as the 1st. The earliest payment is compared as an
 instant, across clocks.
 
 A payment with no `at` cannot be placed. It never takes away somebody's 1st,
-but while one sits in a month, nobody is named that month's first: the run log
+but while one sits in a month, nobody is named that month's first, and the run log
 lists those months as "scored on the 1st only". The Ko-fi entries from July to
 September 2026 predate `at`, so those months can only be won on the 1st.
 
@@ -98,7 +98,7 @@ The wall is ranked by what each person has given in total, across every rail
 (R-DON.14). `place` is 1 for the most and the supporters array is published in
 that order; a tie goes to more months supported, then the earlier `since`, then
 the name. `band` reads the same total against five steps named after Google
-Play's tiers, which the app draws as materials:
+Play's tiers, which the app draws as materials.
 
 | band | total |
 |---|---|
@@ -122,7 +122,7 @@ there, while a newcomer at the same total gets the lower band. Each run logs
 the cards held up by an earned band (`held by an earned band: none` means
 today's steps alone give every card its band). To correct one, edit its entry.
 
-No amount is published: the order and the band show a range, the figure stays
+No amount is published. The order and the band show a range, the figure stays
 inside `cards.mjs`, and `test/cards.test.mjs` fails if a row ever carries one.
 `level` (months supported) stays on every card for apps from before the band.
 There is no founder trophy and no founders list; every card comes from a
@@ -146,7 +146,7 @@ never stored or forwarded.
 What it writes. `card-edits.json`, through the contents API with the doorman's
 `GH_TOKEN`, keyed by SHA-256 of the code (the same key `manifest.unlocks`
 uses), holding only the chosen fields and a time. That push runs the
-aggregator, which merges the edit onto the card the code names
+aggregator, which puts the edit onto the card the code names
 (`applyCardEdits` in `cards.mjs`, every field checked again with
 `card-edit.mjs`). A code names a card when exactly one named payment carried
 it; the hashes that do are published as `manifest.card_codes`, and the preset
@@ -179,40 +179,40 @@ only, since every word is still the catalog's.
 
 ## One-time setup
 
-1. **Restricted Stripe key**: Dashboard → Developers → API keys → *Create
+1. Make a restricted Stripe key in Dashboard → Developers → API keys → *Create
    restricted key*. Grant **read** on *Checkout Sessions* and *Invoices*;
    everything else **None**, including *Payment Intents* and *Subscriptions*.
    `stripe.mjs` only ever lists Checkout Sessions and paid invoices, and reads
    `payment_intent` as the plain string id the list
-   response already carries: it never expands or retrieves the intent, so
+   response already carries, and it never expands or retrieves the intent, so
    granting that permission would widen the key for nothing. Copy the
    `rk_live_…`. Never use your `sk_live_` secret key here.
-2. Add it here as a secret: **Settings → Secrets and variables → Actions → New
+2. Add it here as a secret in **Settings → Secrets and variables → Actions → New
    repository secret**, named `STRIPE_RESTRICTED_KEY`. Never commit the key.
-3. **Map your links to goals**: edit `LINK_TO_GOAL` at the top of
+3. Map your links to goals by editing `LINK_TO_GOAL` at the top of
    `aggregate.mjs` with your Payment Link ids. That is the **`plink_…`** on the
-   link's own page (or `GET /v1/payment_links`): *not* the `buy.stripe.com/…`
+   link's own page (or `GET /v1/payment_links`), *not* the `buy.stripe.com/…`
    slug from the address bar. Anything unmapped (quick-donate tiers, custom
    amount) funds `living`.
-4. **Deploy the Ko-fi doorman**: instructions are in the header comment of
+4. Deploy the Ko-fi doorman. The instructions are in the header comment of
    [`worker/kofi-doorman.js`](./worker/kofi-doorman.js).
-5. **Add the name field to checkout** (this is what makes the wall opt-in for
-   Stripe): on each Payment Link, add an **optional** text custom field with the
+5. Add the name field to checkout (this is what makes the wall opt-in for
+   Stripe). On each Payment Link, add an **optional** text custom field with the
    key `displayname`, labeled something like *"Name for the supporters wall
    (leave blank to stay anonymous)"*. Blank is anonymous; the money still counts. Stripe derives the field key from the label and permits alphanumerics only, so a label of "Display name" yields the key displayname, with no underscore; it must match NAME_FIELD in aggregate.mjs.
-6. Run it once: **Actions → aggregate-supporters → Run workflow**.
-7. **Switch on custom amounts** (the app's "Custom amount" field): deploy
-   [`worker/donate`](./worker/donate/donate.js) and give it a second restricted
+6. Run it once from **Actions → aggregate-supporters → Run workflow**.
+7. Switch on custom amounts (the app's "Custom amount" field) by deploying
+   [`worker/donate`](./worker/donate/donate.js) and giving it a second restricted
    key, this one with **write** on *Checkout Sessions* and nothing else. From
-   `worker/donate`: `npx wrangler deploy`, then
-   `npx wrangler secret put STRIPE_RESTRICTED_KEY`. That is the whole switch:
+   `worker/donate`, run `npx wrangler deploy`, then
+   `npx wrangler secret put STRIPE_RESTRICTED_KEY`. That is the whole switch,
    the next Action run sees `/health` answer 200 and publishes `custom_url` on
    the Stripe link, and the app shows the field on its next manifest poll.
    Until then the manifest carries no `custom_url` and the app shows no field.
    Sessions the minter creates already carry the optional `displayname` field
    and the app's `client_reference_id`, so `aggregate.mjs` counts them like any
    Payment Link payment.
-8. **Make Stripe payments land in minutes** (live since 2026-10-12): Workbench
+8. Make Stripe payments land in minutes (live since 2026-10-12) in Workbench
    → Webhooks → *Add destination*, payload style **Thin**, events
    `v1.checkout.session.completed`, `v1.checkout.session.async_payment_succeeded`
    and `v1.invoice.paid`, type *Webhook endpoint*, URL
@@ -222,7 +222,7 @@ only, since every word is still the catalog's.
    checks the signature and dispatches `stripe-payment`, and the Action polls
    Stripe as usual. *Ping* on the destination page should show `200 OK`. Without
    it the cron still catches every payment, just hours later.
-9. **3D Secure** (on since 2026-10-12): Radar → Rules → *Request 3DS if 3D
+9. 3D Secure (on since 2026-10-12) means Radar → Rules → *Request 3DS if 3D
    Secure is supported for card* is enabled, which covers every Payment Link;
    `worker/donate` asks for it on custom amounts itself
    (`request_three_d_secure=any`). A card with no 3D Secure still pays.
@@ -233,7 +233,7 @@ rail and applies the ledger and overrides. Nothing breaks.
 ## Point the app at it
 
 `MANIFEST_URL` in the app's `src-tauri/src/commands/supporters.rs` and
-`native/app/src/supporters_data.rs` already points at this file's raw URL:
+`native/app/src/supporters_data.rs` already points at this file's raw URL.
 
 ```
 https://raw.githubusercontent.com/linkstar612/polyvox-supporters/main/manifest.json
@@ -245,7 +245,7 @@ For testing without a rebuild, launch the app with
 ## Recording a donation by hand
 
 Patreon, pixiv and BOOTH have no read API and no webhook we can receive, so they
-are hand-appended. Add an entry to `ledger.json` and let the Action rebuild:
+are hand-appended. Add an entry to `ledger.json` and let the Action rebuild.
 
 ```json
 {
@@ -262,7 +262,7 @@ are hand-appended. Add an entry to `ledger.json` and let the Action rebuild:
 }
 ```
 
-`id` must be unique: it is the dedupe key. `name: ""` counts toward the goal
+`id` must be unique, since it is the dedupe key. `name: ""` counts toward the goal
 without naming anyone. `at` is the payment time from the receipt, with its zone
 (a bare `2026-07-12` works when there is no time); it must fall inside `month`.
 Leave it off and the entry still counts, but its month can then only be won on
@@ -271,9 +271,9 @@ the 1st ([First of the month](#first-of-the-month)).
 ### BOOTH orders
 
 BOOTH never shows the shop a digital buyer's name, so its orders are recorded
-anonymous from the order mail itself: `node booth-record.mjs --mbox <inbox mbox>`
-turns each paid "Someone placed an order on your shop" mail into `booth:<order
-number>` through `ledger-append.mjs` (`--dry-run` to preview, a `.eml` path
+anonymous from the order mail itself, and `node booth-record.mjs --mbox <inbox mbox>`
+turns each paid "Someone placed an order on your shop" mail into
+`booth:<order number>` through `ledger-append.mjs` (`--dry-run` to preview, a `.eml` path
 works too). It needs the receiving server's DKIM pass for booth.pm. On the
 owner's PC the "Polyvox BOOTH orders" task runs it every 30 minutes against
 Thunderbird's copy of the inbox and pushes what it adds. A buyer who asks to be
@@ -281,29 +281,29 @@ named gets `name` set by hand, as below.
 
 ### …including a Stripe payment that predates the poller
 
-If you record a **Stripe** payment by hand. One that arrived before
-`STRIPE_RESTRICTED_KEY` was configured: add its PaymentIntent as `stripe_pi`:
+If you record a **Stripe** payment by hand, one that arrived before
+`STRIPE_RESTRICTED_KEY` was configured, add its PaymentIntent as `stripe_pi`.
 
 ```json
 { "id": "stripe:pi_3Twkkw…", "platform": "stripe", "…": "…",
   "stripe_pi": "pi_3Twkkw…" }
 ```
 
-Without it the payment is counted **twice** the moment the poller goes live:
-the ledger knows a `pi_…` and the poller sees a `cs_…`, so they cannot match on
+Without it the payment is counted **twice** the moment the poller goes live,
+since the ledger knows a `pi_…` and the poller sees a `cs_…`, so they cannot match on
 `id` alone. `stripe_pi` is what makes `aggregate.mjs` skip that session.
 
 ### Naming someone later
 
-Everyone in `ledger.json` with `name: ""` is anonymous: counted, never shown.
+Everyone in `ledger.json` with `name: ""` is anonymous, counted but never shown.
 To name them once they have said yes, set `name` on **every** entry that is
 theirs (that is what groups a person across months) and let the Action rebuild.
 Removing a name is the same edit in reverse.
 
 A name that arrived on a live rail (a Stripe display name, an Afdian sponsor
-name) is not in `ledger.json` and cannot be edited there: the poller pulls it
+name) is not in `ledger.json` and cannot be edited there, since the poller pulls it
 fresh on every run. Map it in `overrides.json` → `aliases` instead, keyed by
-the name as the rail delivered it, valued by the name the card wears:
+the name as the rail delivered it, valued by the name the card wears.
 
 ```json
 "aliases": { "Name typed on Stripe": "Name on the wall" }
@@ -316,7 +316,7 @@ alias splits the cards again on the next run.
 
 ### A Stripe payment with the name left blank
 
-A blank name is anonymous, with one exception that needs no edit: a payment
+A blank name is anonymous, with one exception that needs no edit. A payment
 made from the app's Supporters tab carries the install's donation code
 (`client_reference_id`), and when that code already carries a name on any
 rail, the payment joins that card (`linkByCode` in `cards.mjs`). A code that
@@ -325,7 +325,7 @@ has carried two different names links nothing.
 A payment made from a plain `buy.stripe.com` link carries no code. When its
 donor tells you it was theirs, record it by hand with its PaymentIntent (the
 **Payment ID** on the payment's page in the dashboard) as `stripe_pi`, so the
-poller skips the anonymous session and this line counts instead:
+poller skips the anonymous session and this line counts instead.
 
 ```json
 { "id": "stripe:pi_3Twkkw…", "platform": "stripe", "month": "2026-07",
@@ -345,14 +345,14 @@ exposes an API for one, so a payment scanned into it is invisible to
 `aggregate.mjs` until a human writes it down. Until that entry exists the goal
 bars have not moved and the donor is nowhere on the wall.
 
-The rail is therefore a person and one command:
+So the rail is a person and one command.
 
 1. **The payer** scans the code in the app's Supporters tab. The card tells them
    to type the name they want shown into the payment memo (微信 付款备注 /
    支付宝 备注) and to leave it blank to stay anonymous. That memo is the only
    consent the wall ever gets from this rail.
 2. **アたる** forwards the bill lines whenever she likes (a screenshot of
-   微信 收款小账本 / 支付宝 账单 is enough): platform, date, time, yuan, and the
+   微信 收款小账本 / 支付宝 账单 is enough) with the platform, date, time, yuan, and the
    memo if there was one. The masked payer name the bill shows (`*饭`) is not
    part of it.
 3. **The owner** records each line with `cn-record.mjs`, which builds the entry
@@ -368,7 +368,7 @@ node cn-record.mjs --batch lines.txt                              # one payment 
 node cn-record.mjs wechat 2026-09-05 16:52 66 --dry-run           # print the entry, write nothing
 ```
 
-A batch file is the same four fields per line, with the memo name quoted:
+A batch file is the same four fields per line, with the memo name quoted.
 
 ```
 # platform  date        time   yuan  [--name "memo"]
@@ -377,7 +377,7 @@ wechat      2026-09-05  16:52  66
 wechat      2026-09-05  19:10  1     --name "我心态很差"   # memo; also an existing Ko-fi wall name
 ```
 
-The entry it writes:
+This is the entry it writes
 
 ```json
 {
@@ -394,7 +394,7 @@ The entry it writes:
 }
 ```
 
-- **Record the yuan, not the dollars.** `currency: "CNY"` and the raw amount;
+- Record the yuan, not the dollars. `currency: "CNY"` and the raw amount;
   `aggregate.mjs` converts through `overrides.json` → `fx.cny_per_usd`
   (patched over the manifest's own snapshot). Converting by hand and writing
   `USD` freezes that day's rate into the ledger forever. If you must record USD,
@@ -403,14 +403,14 @@ The entry it writes:
   line recorded twice is refused by `ledger-append.mjs` and two payments of the
   same amount in the same minute need a hand-edited id. Times are as printed in
   her bill (Asia/Shanghai); they only feed the id.
-- **`name` is the memo, or nothing.** No memo is anonymous: the money still
+- `name` is the memo, or nothing. No memo is anonymous, and the money still
   counts. A memo is the payer choosing the name they want shown, whatever it
   reads like (the 19:10 line's 我心态很差 is a wall name that was already
   opted in through Ko-fi). `cn-record.mjs` refuses only what cannot be a chosen
-  name: a string starting with `*` (the bill's masked payer), a six-digit run
+  name, so a string starting with `*` (the bill's masked payer), a six-digit run
   (phone, account) or a handle. `--goal` picks the bar; every rail defaults to
   `living`.
-- **A donation code in the memo goes in `note`, never in `name`.** The app shows
+- A donation code in the memo goes in `note`, never in `name`. The app shows
   the payer a code (`PV-` and six characters) to type after their name, and
   `cards.mjs` reads it from `note` to unlock the card's trophies in the app that
   made it. `ledger-append.mjs` drops `note`, so add it by hand once
@@ -420,10 +420,10 @@ The entry it writes:
   is not the chosen name or a donation code in this file.** It is world-readable
   and mirrored by anyone who cloned it.
 
-给 アたる 的说明（可直接转发）：
+给 アたる 的说明（可直接转发）
 
 1. 收到打赏后不用马上处理。攒一批（比如每周一次）把「微信 收款小账本」或
-   「支付宝 账单」截图发给 Terry 就行，需要的只有：微信/支付宝、日期、时间、
+   「支付宝 账单」截图发给 Terry 就行，需要的只有微信/支付宝、日期、时间、
    金额、以及付款人写的备注（如果有）。
 2. 付款人在备注里写的内容，就是他希望在支持者墙上显示的名字（写什么都算）；
    没写备注就匿名，金额照样计入目标。
@@ -439,9 +439,9 @@ The one CN rail that moves the bars by itself. Orders fund the goal named by
 `overrides.json` → `afdian_goal`; sponsors (who carry a display name) become
 cards on the wall. Both are polled by the same cron that polls Stripe.
 
-**The one owner step**: on afdian.com, open the creator dashboard's developer
+The one owner step is on afdian.com. Open the creator dashboard's developer
 page (开发者 / API), copy the **user id** and the **token**, then add both here as
-Actions secrets:
+Actions secrets.
 
 | Secret | Value |
 |---|---|
@@ -452,18 +452,18 @@ Both or neither. With either missing, `aggregate.mjs` prints
 `AFDIAN_USER_ID / AFDIAN_TOKEN not set. Afdian orders and sponsors skipped` and
 publishes every other rail as usual.
 
-Details worth knowing:
+Some details worth knowing
 
-- **Money is `total_amount`, in CNY.** `show_amount` is the pre-discount price
+- Money is `total_amount`, in CNY. `show_amount` is the pre-discount price
   and would over-report; an order paid with a redeem code has `total_amount`
   `0.00` and is dropped, because no money arrived.
-- **Orders are anonymous; sponsors are named.** An order carries a user id and
+- Orders are anonymous and sponsors are named. An order carries a user id and
   no display name, so orders only feed the total. The name on a card comes from
   `query-sponsor`, which is the same name Afdian already shows publicly on the
   creator page. There is no separate consent flag on that endpoint, so
-  `overrides.json` → `wall_exclude` is the strike list: add a name to it and the
+  `overrides.json` → `wall_exclude` is the strike list, so add a name to it and the
   next rebuild drops the card while keeping the money.
-- **A standing plan is a patron.** Afdian has no auto-renew, so a sponsor
+- A standing plan is a patron. Afdian has no auto-renew, so a sponsor
   holding a `current_plan` is someone who chose to renew, and that is what earns
   the recurring chip. No amount ever reaches the app per person.
 - **An Afdian order recorded by hand** uses the id `afdian:<out_trade_no>`,
@@ -472,7 +472,7 @@ Details worth knowing:
 ## The opt-in pre-alpha tester wall (R-DON.6)
 
 `manifest.testers` is a roster of people who *asked* to be acknowledged as early
-testers **and whom the owner then approved**. It is not derived here:
+testers **and whom the owner then approved**. It is not derived here.
 `aggregate.mjs` reads `GET /wall` from the license mint Worker, which is the only
 thing that can check an Ed25519 signature against the shipped keys.
 
@@ -486,12 +486,12 @@ page the owner publishes under their own name.
 
 Set `MINT_BASE_URL` as an Actions *variable* only if the Worker ever moves.
 
-- **Unset is safe.** The run prints
+- Unset is safe. The run prints
   `MINT_ADMIN_TOKEN not set. Tester wall skipped` and leaves `manifest.testers`
   exactly as the last good run wrote it. An unreachable Worker does the same and
-  logs an error rather than failing the run: this script also publishes the
+  logs an error rather than failing the run, since this script also publishes the
   donation totals, and failing it over a badge would cost a donation its record.
-- **Four fields per person**, and the endpoint returns nothing else:
+- Four fields per person, and the endpoint returns nothing else.
 
   ```json
   { "id": "a1b2c3d4e5f60718", "name": "Sam", "badge": "prealpha", "since": "2026-07-04" }
@@ -508,7 +508,7 @@ Set `MINT_BASE_URL` as an Actions *variable* only if the Worker ever moves.
 ### Approving a tester
 
 1. Every run rewrites **`wall-pending.json`** with everyone who has opted in and
-   is not yet approved, and prints one `PENDING` line each plus a count:
+   is not yet approved, and prints one `PENDING` line each plus a count.
 
    ```
    PENDING a1b2c3d4e5f60718  prealpha since 2026-07-04  Zoe
@@ -521,7 +521,7 @@ Set `MINT_BASE_URL` as an Actions *variable* only if the Worker ever moves.
 3. To turn someone down, or to remove someone already published, add their key
    or their name to `wall_exclude`. It beats an approval and it also drops them
    from `wall-pending.json`, so the same decision is not offered again on every
-   run. Leaving an entry pending is not a rejection: it is a decision not yet
+   run. Leaving an entry pending is not a rejection, it is a decision not yet
    made, and it stays visible until one is.
 
 `wall-pending.json` is **public**, like everything else in this repo, so an
@@ -536,16 +536,16 @@ public file.
 
 ## Notes
 
-- **Nobody is named without opting in.** Ko-fi's `is_public` flag and Stripe's
+- Nobody is named without opting in. Ko-fi's `is_public` flag and Stripe's
   blank-able `displayname` field are the two consent gates, and
   `ledger-append.mjs` allowlists the fields that may be written at all. The
   donor's Ko-fi *message* is never forwarded. It was written to the developer,
   not to a public wall.
-- **`manifest.json` is rebuilt, not patched.** A name added to it by hand will
+- `manifest.json` is rebuilt, not patched. A name added to it by hand will
   be gone on the next run; put the payment in `ledger.json`.
-- **Amounts never reach the app per person.** The manifest carries aggregate USD
+- Amounts never reach the app per person. The manifest carries aggregate USD
   per goal and a tier chip per supporter; the amount that earned the tier stays
   in `ledger.json`.
-- **Cron lag**: GitHub's free scheduler runs 10–45 min late and skips under
+- Cron lags, since GitHub's free scheduler runs 10–45 min late and skips under
   load, so Stripe donations show within ~an hour. The Ko-fi path does not wait
-  on cron: it dispatches immediately.
+  on cron and dispatches right away.
