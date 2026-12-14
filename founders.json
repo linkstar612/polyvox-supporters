@@ -1,1 +1,1 @@
-{"cap":500,"price_usd":10,"plus_price_usd":25,"until":"","checkout":"","plus_checkout":"","launch":"2026-12-15","stripe_payment_links":[],"stripe_plus_payment_links":[]}
+{"cap":500,"price_usd":10,"plus_price_usd":25,"until":"","checkout":"https://buy.stripe.com/28EbJ2fcugF3dXK1un1Nu0i","plus_checkout":"","launch":"2026-12-15","stripe_payment_links":["plink_1Umi4mJSmHrOypu3EywBvR8U"],"stripe_plus_payment_links":["plink_1Umi58JSmHrOypu3LD3ell2x"]}
