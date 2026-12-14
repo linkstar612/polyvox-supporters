@@ -6,6 +6,11 @@
   // Ko-fi donation from reaching the ledger — Ko-fi keeps POSTing to the old
   // URL and never reports the failure anywhere the owner looks.
   "name": "polyvox-kofi-doorman",
+  // The owner's custom domain (getpolyvox.com, bought 2026-12-14; polyvox-vrc
+  // R-PDG.8 and R-FW.17). Attached 2026-12-14 and reachable from mainland China,
+  // where workers.dev is not. workers.dev stays on for clients already in the field.
+  "workers_dev": true,
+  "routes": [{ "pattern": "doorman.getpolyvox.com", "custom_domain": true }],
   "main": "kofi-doorman.js",
   "compatibility_date": "2026-07-01",
 
