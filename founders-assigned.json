@@ -1,0 +1,110 @@
+{
+  "_comment": "Every Founder number ever given (R-OXB.3), append-only. aggregate.mjs reads it, adds the next numbers for new Founders and writes it back; a run never renumbers or removes anybody. `key` is the case-folded wall name, or anon:<digest> for a Founder pack bought with no name. `kind` is gift (gave before launch), founder or founder_plus. Editing an entry by hand is how the owner corrects one (a refund, a merge).",
+  "assigned": [
+    {
+      "no": 1,
+      "key": "amber",
+      "month": "2026-07",
+      "rail": "stripe",
+      "kind": "gift"
+    },
+    {
+      "no": 2,
+      "key": "kuronosuke",
+      "month": "2026-07",
+      "rail": "stripe",
+      "kind": "gift"
+    },
+    {
+      "no": 3,
+      "key": "dragon_yars",
+      "month": "2026-08",
+      "rail": "stripe",
+      "kind": "gift"
+    },
+    {
+      "no": 4,
+      "key": "somebody",
+      "month": "2026-08",
+      "rail": "kofi",
+      "kind": "gift"
+    },
+    {
+      "no": 5,
+      "key": "我心态很差",
+      "month": "2026-08",
+      "rail": "kofi",
+      "kind": "gift"
+    },
+    {
+      "no": 6,
+      "key": "flizee",
+      "month": "2026-08",
+      "rail": "kofi",
+      "kind": "gift"
+    },
+    {
+      "no": 7,
+      "key": "灯灯",
+      "month": "2026-09",
+      "rail": "wechat",
+      "kind": "gift"
+    },
+    {
+      "no": 8,
+      "key": "emo艺术家",
+      "month": "2026-09",
+      "rail": "wechat",
+      "kind": "gift"
+    },
+    {
+      "no": 9,
+      "key": "yasha",
+      "month": "2026-09",
+      "rail": "stripe",
+      "kind": "gift"
+    },
+    {
+      "no": 10,
+      "key": "loki",
+      "month": "2026-09",
+      "rail": "kofi",
+      "kind": "gift"
+    },
+    {
+      "no": 11,
+      "key": "ataruzzz",
+      "month": "2026-09",
+      "rail": "stripe",
+      "kind": "gift"
+    },
+    {
+      "no": 12,
+      "key": "wardowardo",
+      "month": "2026-09",
+      "rail": "stripe",
+      "kind": "gift"
+    },
+    {
+      "no": 13,
+      "key": "mizar",
+      "month": "2026-10",
+      "rail": "kofi",
+      "kind": "gift"
+    },
+    {
+      "no": 14,
+      "key": "星火light",
+      "month": "2026-10",
+      "rail": "wechat",
+      "kind": "gift"
+    },
+    {
+      "no": 15,
+      "key": "northy-",
+      "month": "2026-11",
+      "rail": "alipay",
+      "kind": "gift"
+    }
+  ]
+}

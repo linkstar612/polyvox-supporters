@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-14T09:45:23.481Z",
+  "updated_at": "2026-12-14T10:09:20.183Z",
   "cn_alipay_url": "https://qr.alipay.com/fkx14384xioygstaelud788",
   "cn_wechat_url": "wxp://f2f0A9cBJGuK35Q_ORclkPEoLvRnarv0-O2anGVzEJLjtSwbjkkQTDjez35EAkqVZ_qV",
   "goals": [
@@ -133,7 +133,8 @@
       ],
       "months": {
         "2026-07": "patron"
-      }
+      },
+      "founder_no": 2
     },
     {
       "name": "ATaruzzz",
@@ -154,7 +155,8 @@
       "months": {
         "2026-09": "patron",
         "2026-10": "patron"
-      }
+      },
+      "founder_no": 11
     },
     {
       "name": "灯灯",
@@ -177,7 +179,8 @@
       ],
       "months": {
         "2026-09": "patron"
-      }
+      },
+      "founder_no": 7
     },
     {
       "name": "我心态很差",
@@ -202,7 +205,8 @@
       "months": {
         "2026-08": "supporter",
         "2026-09": "supporter"
-      }
+      },
+      "founder_no": 5
     },
     {
       "name": "flizee",
@@ -223,7 +227,8 @@
       ],
       "months": {
         "2026-08": "supporter"
-      }
+      },
+      "founder_no": 6
     },
     {
       "name": "EMO艺术家",
@@ -244,7 +249,8 @@
       ],
       "months": {
         "2026-09": "supporter"
-      }
+      },
+      "founder_no": 8
     },
     {
       "name": "Northy-",
@@ -265,7 +271,8 @@
       ],
       "months": {
         "2026-11": "supporter"
-      }
+      },
+      "founder_no": 15
     },
     {
       "name": "星火light",
@@ -285,7 +292,8 @@
       ],
       "months": {
         "2026-10": "supporter"
-      }
+      },
+      "founder_no": 14
     },
     {
       "name": "Amber",
@@ -306,7 +314,8 @@
       ],
       "months": {
         "2026-07": "supporter"
-      }
+      },
+      "founder_no": 1
     },
     {
       "name": "dragon_yars",
@@ -327,7 +336,8 @@
       ],
       "months": {
         "2026-08": "supporter"
-      }
+      },
+      "founder_no": 3
     },
     {
       "name": "Somebody",
@@ -347,7 +357,8 @@
       ],
       "months": {
         "2026-08": "supporter"
-      }
+      },
+      "founder_no": 4
     },
     {
       "name": "Loki",
@@ -367,7 +378,8 @@
       ],
       "months": {
         "2026-09": "supporter"
-      }
+      },
+      "founder_no": 10
     },
     {
       "name": "Wardowardo",
@@ -387,7 +399,8 @@
       ],
       "months": {
         "2026-09": "supporter"
-      }
+      },
+      "founder_no": 12
     },
     {
       "name": "Yasha",
@@ -407,7 +420,8 @@
       ],
       "months": {
         "2026-09": "supporter"
-      }
+      },
+      "founder_no": 9
     },
     {
       "name": "Mizar",
@@ -428,7 +442,8 @@
       ],
       "months": {
         "2026-10": "supporter"
-      }
+      },
+      "founder_no": 13
     }
   ],
   "fx": {
@@ -635,5 +650,14 @@
       "tagline": 60,
       "avatar_url": 512
     }
+  },
+  "founders": {
+    "cap": 500,
+    "sold": 15,
+    "price_usd": 10,
+    "checkout": "",
+    "until": "",
+    "plus_price_usd": 25,
+    "plus_checkout": ""
   }
 }
