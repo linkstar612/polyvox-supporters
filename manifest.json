@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-14T10:09:20.183Z",
+  "updated_at": "2026-12-14T10:27:01.978Z",
   "cn_alipay_url": "https://qr.alipay.com/fkx14384xioygstaelud788",
   "cn_wechat_url": "wxp://f2f0A9cBJGuK35Q_ORclkPEoLvRnarv0-O2anGVzEJLjtSwbjkkQTDjez35EAkqVZ_qV",
   "goals": [
@@ -180,7 +180,7 @@
       "months": {
         "2026-09": "patron"
       },
-      "founder_no": 7
+      "founder_no": 8
     },
     {
       "name": "我心态很差",
@@ -200,13 +200,14 @@
       "badges": [
         "prealpha",
         "first_light",
-        "two_rails"
+        "two_rails",
+        "first_of_month"
       ],
       "months": {
         "2026-08": "supporter",
         "2026-09": "supporter"
       },
-      "founder_no": 5
+      "founder_no": 4
     },
     {
       "name": "flizee",
@@ -228,7 +229,7 @@
       "months": {
         "2026-08": "supporter"
       },
-      "founder_no": 6
+      "founder_no": 5
     },
     {
       "name": "EMO艺术家",
@@ -250,7 +251,7 @@
       "months": {
         "2026-09": "supporter"
       },
-      "founder_no": 8
+      "founder_no": 9
     },
     {
       "name": "Northy-",
@@ -337,7 +338,7 @@
       "months": {
         "2026-08": "supporter"
       },
-      "founder_no": 3
+      "founder_no": 6
     },
     {
       "name": "Somebody",
@@ -353,12 +354,13 @@
       "place": 11,
       "band": "bronze",
       "badges": [
-        "first_light"
+        "first_light",
+        "first_of_month"
       ],
       "months": {
         "2026-08": "supporter"
       },
-      "founder_no": 4
+      "founder_no": 3
     },
     {
       "name": "Loki",
@@ -374,12 +376,13 @@
       "place": 12,
       "band": "bronze",
       "badges": [
-        "first_light"
+        "first_light",
+        "first_of_month"
       ],
       "months": {
         "2026-09": "supporter"
       },
-      "founder_no": 10
+      "founder_no": 7
     },
     {
       "name": "Wardowardo",
@@ -421,7 +424,7 @@
       "months": {
         "2026-09": "supporter"
       },
-      "founder_no": 9
+      "founder_no": 10
     },
     {
       "name": "Mizar",
@@ -537,7 +540,8 @@
     "19e35a2abc45112bff62c99504c751de9dc257434f74c3800416369850965ca0": [
       "prealpha",
       "first_light",
-      "two_rails"
+      "two_rails",
+      "first_of_month"
     ]
   },
   "bands": [
