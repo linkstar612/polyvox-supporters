@@ -118,6 +118,24 @@ test("a second run with an earlier gift renumbers nobody", () => {
   assert.equal(third.added.length, 0);
 });
 
+test("a run that could not read every rail keeps numbers and adds none", () => {
+  const first = assignFounders([gift("kofi:1", "Ann", "2026-09")], { settings: SETTINGS });
+  const partial = assignFounders(
+    [gift("kofi:0", "Cat", "2026-07"), gift("kofi:1", "Ann", "2026-09")],
+    { settings: SETTINGS, assigned: first.assigned, append: false },
+  );
+  assert.deepEqual(partial.assigned, first.assigned);
+  assert.equal(partial.added.length, 0);
+});
+
+test("a hand-recorded sale whose goal aggregate.mjs moved to founder_goal still counts", () => {
+  const { assigned } = assignFounders(
+    [gift("booth:1", "Xia", "2026-12", { goal: "living", founder_goal: "founder_plus", at: "2026-12-16T12:00:00+09:00" })],
+    { settings: SETTINGS },
+  );
+  assert.deepEqual(assigned.map((a) => [a.key, a.kind]), [["xia", "founder_plus"]]);
+});
+
 test("assignment stops at the cap and sold never exceeds it", () => {
   const records = Array.from({ length: 8 }, (_, i) =>
     gift(`kofi:${i}`, `P${i}`, "2026-09"),

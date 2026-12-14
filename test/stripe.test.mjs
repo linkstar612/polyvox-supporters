@@ -103,6 +103,10 @@ test("a signup plus two renewals counts three payments, once each", async () => 
   const { entries, renewals } = await run();
   assert.deepEqual(entries.map((e) => e.id), ["stripe:cs_signup", "stripe:cs_oneoff"]);
   assert.deepEqual(renewals.entries.map((e) => e.id), ["stripe-inv:in_sep", "stripe-inv:in_oct"]);
+  // The Payment Link a session came from is kept: founders.mjs tells a
+  // Founder pack sale apart by it. A renewal is never one, so it has none.
+  assert.deepEqual(entries.map((e) => e.payment_link), ["plink_living_monthly", "plink_dev"]);
+  for (const r of renewals.entries) assert.ok(!("payment_link" in r));
   for (const r of renewals.entries) {
     assert.equal(r.goal, "living");
     assert.equal(r.name, "Monthly Mia");

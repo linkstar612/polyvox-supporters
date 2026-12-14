@@ -79,6 +79,7 @@ const LINK_TO_GOAL = {
   // "plink_...livingMonthly": "living",
 };
 const DEFAULT_GOAL = "living";
+const FOUNDER_GOALS = new Set(["founder", "founder_plus"]);
 
 // Cumulative USD at which a supporter is shown as a patron. Recurring support
 // promotes regardless of total — a standing commitment is the thing being
@@ -197,7 +198,13 @@ const { records, untimed } = markFirstOfMonth(
       ].map((e) => ({
         ...e,
         usd: toUsd(Number(e.amount ?? 0), e.currency, fx),
-        goal: e.goal ?? DEFAULT_GOAL,
+        // A Founder pack recorded by hand carries goal founder or
+        // founder_plus, which is a marker, not a manifest goal: kept as
+        // `founder_goal` for founders.mjs, while the money counts toward
+        // DEFAULT_GOAL like a Stripe pack sale does, instead of vanishing.
+        ...(FOUNDER_GOALS.has(e.goal)
+          ? { goal: DEFAULT_GOAL, founder_goal: e.goal }
+          : { goal: e.goal ?? DEFAULT_GOAL }),
       })),
       // overrides.json -> aliases: a name a live rail delivered, folded onto the
       // card it belongs to. Applied at the source so the wall and the unlocks
@@ -367,10 +374,14 @@ if (testers.length || Array.isArray(manifest.testers)) manifest.testers = tester
 // ledger.json does not already show.
 const founderSettingsRaw = await read("founders.json", {});
 const assignedFile = await read("founders-assigned.json", { assigned: [] });
+// A run without Stripe sees only part of the people, and a number given in it
+// would be permanent. So it keeps every number already given and adds none.
 const founderRun = assignFounders(wallRecords, {
   assigned: assignedFile.assigned ?? [],
   settings: founderSettingsRaw,
+  append: Boolean(key),
 });
+if (!key) console.warn("STRIPE_RESTRICTED_KEY not set. No new Founder numbers this run; existing ones kept.");
 manifest.founders = founderBlock(founderSettingsRaw, founderRun.assigned);
 manifest.supporters = applyFounderNumbers(manifest.supporters, founderRun.assigned);
 await writeFile(

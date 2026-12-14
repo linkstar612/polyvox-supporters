@@ -76,7 +76,9 @@ function instantOf(r) {
 /** "founder_plus", "founder" or "" for a record: a ledger entry marked with
  *  the goal, or a Stripe payment made through a listed Payment Link. */
 export function purchaseKind(r, settings) {
-  const goal = str(r?.goal);
+  // aggregate.mjs moves a hand-recorded sale's goal to `founder_goal`, so the
+  // money still counts toward a real goal.
+  const goal = str(r?.founder_goal) || str(r?.goal);
   const link = str(r?.payment_link);
   if (goal === "founder_plus" || (link && settings.stripe_plus_payment_links.includes(link))) {
     return "founder_plus";
@@ -139,8 +141,12 @@ export function giftOrder(list) {
  *
  *  `records` is the wall's own input (every rail, after aliases and code
  *  links). Returns `{ assigned, added, undated }`: `undated` lists the ids of
- *  launch-month gifts with no day, which this cannot place. */
-export function assignFounders(records, { assigned = [], settings: raw } = {}) {
+ *  launch-month gifts with no day, which this cannot place.
+ *
+ *  `append: false` keeps every number already given and adds none: for a run
+ *  that could not read every rail, where a new number would be given out of
+ *  order and then kept forever. */
+export function assignFounders(records, { assigned = [], settings: raw, append = true } = {}) {
   const settings = founderSettings(raw);
   const kept = (assigned ?? []).filter((a) => a && str(a.key) && Number.isInteger(a.no) && a.no > 0);
   const taken = new Set(kept.map((a) => a.key));
@@ -163,7 +169,7 @@ export function assignFounders(records, { assigned = [], settings: raw } = {}) {
   const added = [];
   const take = (r, kind, purchase) => {
     const key = founderKey(r, { purchase });
-    if (!key || taken.has(key) || kept.length + added.length >= settings.cap) return;
+    if (!append || !key || taken.has(key) || kept.length + added.length >= settings.cap) return;
     taken.add(key);
     added.push({ no: next++, key, month: monthOf(r), rail: str(r?.platform), kind });
   };
