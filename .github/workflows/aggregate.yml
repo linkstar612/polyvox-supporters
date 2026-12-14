@@ -82,7 +82,7 @@ jobs:
             if [ "$IS_KOFI" = "true" ]; then node ledger-append.mjs; fi
             node aggregate.mjs
 
-            git add manifest.json ledger.json wall-pending.json bands-earned.json
+            git add manifest.json ledger.json wall-pending.json bands-earned.json founders-assigned.json
             if git diff --cached --quiet; then
               echo "Nothing changed — already published by another run."
               exit 0

@@ -49,6 +49,10 @@ import {
   cardCodes,
 } from "./cards.mjs";
 import { CARD_PRESETS } from "./card-edit.mjs";
+import { applyFounderNumbers, assignFounders, founderBlock } from "./founders.mjs";
+
+const FOUNDERS_ASSIGNED_COMMENT =
+  "Every Founder number ever given (R-OXB.3), append-only. aggregate.mjs reads it, adds the next numbers for new Founders and writes it back; a run never renumbers or removes anybody. `key` is the case-folded wall name, or anon:<digest> for a Founder pack bought with no name. `kind` is gift (gave before launch), founder or founder_plus. Editing an entry by hand is how the owner corrects one (a refund, a merge).";
 
 const BANDS_EARNED_COMMENT =
   "The highest band each supporter has reached, keyed by the case-folded card name, at the thresholds in force when they reached it (R-OJJ.10). aggregate.mjs reads it, shows the higher of this and today's band, and writes it back; an entry is never removed by a run, so a later rise in overrides.json -> bands never lowers anybody already on a band. Editing an entry by hand is how the owner corrects one (a refund, a merge).";
@@ -299,8 +303,11 @@ const earnedFile = await read("bands-earned.json", { earned: {} });
 
 manifest.achievements = ACHIEVEMENTS;
 manifest.bands = bands;
+// The wall's input, kept so the Founder numbers below group people exactly as
+// the cards do.
+const wallRecords = [...records, ...applyAliases(afdianWall, overrides.aliases ?? {})];
 manifest.supporters = buildWall(
-  [...records, ...applyAliases(afdianWall, overrides.aliases ?? {})],
+  wallRecords,
   {
   patronUsd: PATRON_USD,
   prealpha,
@@ -350,6 +357,42 @@ const testers = mergeTesters({
   onWall: manifest.supporters.map((s) => s.name),
 });
 if (testers.length || Array.isArray(manifest.testers)) manifest.testers = testers;
+
+// R-OXB.3: Founder numbers. Gifts before launch are numbered first, then
+// Founder pack sales, and every number is kept in founders-assigned.json so a
+// later run never renumbers anybody (founders.mjs). Before the card edits,
+// because a number is keyed on the name the wall groups by, not on an edited
+// display name. The file holds the key (that same public display name, or a
+// digest for an unnamed sale), the month, the rail and the kind: nothing
+// ledger.json does not already show.
+const founderSettingsRaw = await read("founders.json", {});
+const assignedFile = await read("founders-assigned.json", { assigned: [] });
+const founderRun = assignFounders(wallRecords, {
+  assigned: assignedFile.assigned ?? [],
+  settings: founderSettingsRaw,
+});
+manifest.founders = founderBlock(founderSettingsRaw, founderRun.assigned);
+manifest.supporters = applyFounderNumbers(manifest.supporters, founderRun.assigned);
+await writeFile(
+  "founders-assigned.json",
+  `${JSON.stringify(
+    {
+      _comment: FOUNDERS_ASSIGNED_COMMENT,
+      assigned: founderRun.assigned,
+    },
+    null,
+    2,
+  )}\n`,
+);
+console.log(
+  `Founders: ${founderRun.assigned.length} of ${manifest.founders.cap} numbered` +
+    (founderRun.added.length
+      ? `; new this run: ${founderRun.added.map((a) => `No. ${a.no} (${a.kind}, ${a.month})`).join(", ")}`
+      : "") +
+    (founderRun.undated.length
+      ? `; launch-month gift(s) with no day, not numbered until one is recorded: ${founderRun.undated.join(", ")}`
+      : ""),
+);
 
 // R-OJJ.11: supporters' own card edits, last, so a new display name changes
 // what a card reads and nothing keyed on its name. `card_codes` lists the code

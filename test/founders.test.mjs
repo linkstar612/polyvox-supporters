@@ -1,0 +1,223 @@
+// R-OXB.3: Founder numbers.
+//
+// What this file pins: people who gave before launch are numbered first, once
+// each, in the order they gave; Founder pack sales follow in purchase order;
+// a number, once given, never moves; nothing past the cap; and the manifest
+// block has exactly the shape the app reads.
+
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+
+import {
+  applyFounderNumbers,
+  assignFounders,
+  founderBlock,
+  founderKey,
+  giftOrder,
+} from "../founders.mjs";
+
+const SETTINGS = {
+  cap: 500,
+  price_usd: 10,
+  plus_price_usd: 25,
+  until: "",
+  checkout: "",
+  plus_checkout: "",
+  launch: "2026-12-15",
+  stripe_payment_links: ["plink_founder"],
+  stripe_plus_payment_links: ["plink_plus"],
+};
+
+const gift = (id, name, month, extra = {}) => ({
+  id,
+  platform: "kofi",
+  month,
+  amount: 5,
+  usd: 5,
+  currency: "USD",
+  goal: "living",
+  name,
+  ...extra,
+});
+
+const numbers = (assigned) => Object.fromEntries(assigned.map((a) => [a.key, a.no]));
+
+test("pre-launch gifts are numbered by month, then clock, then ledger order", () => {
+  const records = [
+    // Stripe first, as aggregate.mjs builds the list.
+    gift("stripe:cs_b", "Bea", "2026-09", { platform: "stripe", at: "2026-09-20T10:00:00.000Z" }),
+    gift("stripe:cs_a", "Ann", "2026-09", { platform: "stripe", at: "2026-09-03T10:00:00.000Z" }),
+    // Ledger, in file order.
+    gift("kofi:1", "Cy", "2026-08"),
+    gift("kofi:2", "Dee", "2026-09"),
+    gift("wechat:1", "Eve", "2026-09", { platform: "wechat", at: "2026-09-01T08:00:00+08:00" }),
+    gift("kofi:3", "Cy", "2026-09"),
+    gift("alipay:1", "cy", "2026-10", { platform: "alipay" }),
+    gift("kofi:4", "Fay", "2026-07"),
+  ];
+  const { assigned } = assignFounders(records, { settings: SETTINGS });
+  // Fay (July) and Cy (August) open. September: the timed records (Eve, Ann,
+  // Bea) are sorted by clock among the places they hold, and Dee keeps her
+  // ledger place between them. Cy's later gifts do not take a second number.
+  assert.deepEqual(numbers(assigned), { fay: 1, cy: 2, eve: 3, ann: 4, dee: 5, bea: 6 });
+  const cy = assigned.find((a) => a.key === "cy");
+  assert.deepEqual(cy, { no: 2, key: "cy", month: "2026-08", rail: "kofi", kind: "gift" });
+});
+
+test("a same-month tie with no clock goes by ledger order", () => {
+  const order = giftOrder([
+    gift("kofi:1", "Zed", "2026-08"),
+    gift("kofi:2", "Amy", "2026-08"),
+  ]);
+  assert.deepEqual(order.map((r) => r.name), ["Zed", "Amy"]);
+  const { assigned } = assignFounders(order, { settings: SETTINGS });
+  assert.deepEqual(numbers(assigned), { zed: 1, amy: 2 });
+});
+
+test("anonymous gifts before launch take no number; after launch, plain gifts do not either", () => {
+  const { assigned, undated } = assignFounders(
+    [
+      gift("kofi:anon", "", "2026-08"),
+      gift("kofi:1", "Ann", "2026-08"),
+      gift("kofi:late", "Lou", "2026-12", { at: "2026-12-20T00:00:00Z" }),
+      gift("kofi:dayless", "Max", "2026-12"),
+      gift("kofi:early", "Ned", "2026-12", { at: "2026-12-14T23:00:00Z" }),
+    ],
+    { settings: SETTINGS },
+  );
+  assert.deepEqual(numbers(assigned), { ann: 1, ned: 2 });
+  assert.deepEqual(undated, ["kofi:dayless"]);
+});
+
+test("a second run with an earlier gift renumbers nobody", () => {
+  const first = assignFounders(
+    [gift("kofi:1", "Ann", "2026-09"), gift("kofi:2", "Bob", "2026-10")],
+    { settings: SETTINGS },
+  );
+  assert.deepEqual(numbers(first.assigned), { ann: 1, bob: 2 });
+
+  // A gift recorded late, dated before both of them.
+  const second = assignFounders(
+    [
+      gift("kofi:0", "Cat", "2026-07"),
+      gift("kofi:1", "Ann", "2026-09"),
+      gift("kofi:2", "Bob", "2026-10"),
+    ],
+    { settings: SETTINGS, assigned: first.assigned },
+  );
+  assert.deepEqual(numbers(second.assigned), { ann: 1, bob: 2, cat: 3 });
+  assert.deepEqual(second.assigned.slice(0, 2), first.assigned);
+  assert.deepEqual(second.added.map((a) => a.key), ["cat"]);
+
+  // And a third run with nothing new adds nothing.
+  const third = assignFounders(
+    [gift("kofi:1", "Ann", "2026-09")],
+    { settings: SETTINGS, assigned: second.assigned },
+  );
+  assert.deepEqual(third.assigned, second.assigned);
+  assert.equal(third.added.length, 0);
+});
+
+test("assignment stops at the cap and sold never exceeds it", () => {
+  const records = Array.from({ length: 8 }, (_, i) =>
+    gift(`kofi:${i}`, `P${i}`, "2026-09"),
+  );
+  const settings = { ...SETTINGS, cap: 5 };
+  const { assigned } = assignFounders(records, { settings });
+  assert.equal(assigned.length, 5);
+  assert.deepEqual(assigned.map((a) => a.no), [1, 2, 3, 4, 5]);
+  assert.equal(founderBlock(settings, assigned).sold, 5);
+
+  // A full sequence takes no more, and a cap lowered below what was already
+  // given keeps every number but reports sold at the cap.
+  const again = assignFounders(
+    [...records, gift("kofi:x", "Late", "2026-12", { goal: "founder", at: "2026-12-20T00:00:00Z" })],
+    { settings, assigned },
+  );
+  assert.equal(again.assigned.length, 5);
+  const lowered = { ...SETTINGS, cap: 3 };
+  assert.equal(assignFounders(records, { settings: lowered, assigned }).assigned.length, 5);
+  assert.equal(founderBlock(lowered, assigned).sold, 3);
+});
+
+test("Stripe sales through either listed link, and founder ledger entries, join in purchase order", () => {
+  const sale = (id, name, link, at) => ({
+    id,
+    platform: "stripe",
+    month: at.slice(0, 7),
+    at,
+    amount: 10,
+    usd: 10,
+    currency: "USD",
+    goal: "living",
+    name,
+    payment_link: link,
+  });
+  const records = [
+    sale("stripe:cs_1", "Una", "plink_plus", "2026-12-17T09:00:00.000Z"),
+    sale("stripe:cs_2", "Vic", "plink_founder", "2026-12-16T09:00:00.000Z"),
+    sale("stripe:cs_3", "Wes", "plink_other_donation", "2026-12-16T08:00:00.000Z"),
+    sale("stripe:cs_4", "", "plink_founder", "2026-12-18T09:00:00.000Z"),
+    gift("booth:1", "Xia", "2026-12", { platform: "booth", goal: "founder", at: "2026-12-16T12:00:00+09:00" }),
+    gift("afdian:1", "Yui", "2027-01", { platform: "afdian", goal: "founder_plus" }),
+    // Gave before launch, then bought a pack: one number, the early one.
+    gift("kofi:1", "Una", "2026-10"),
+  ];
+  const { assigned } = assignFounders(records, { settings: SETTINGS });
+  const anon = founderKey(records[3], { purchase: true });
+  assert.match(anon, /^anon:[0-9a-f]{16}$/);
+  assert.deepEqual(numbers(assigned), { una: 1, xia: 2, vic: 3, [anon]: 4, yui: 5 });
+  assert.deepEqual(
+    assigned.map((a) => a.kind),
+    ["gift", "founder", "founder", "founder", "founder_plus"],
+  );
+  // The digest stands in for the record id; the id itself is never written.
+  assert.ok(!JSON.stringify(assigned).includes("cs_4"));
+
+  // Founder+ through its own link.
+  const plus = assignFounders([sale("stripe:cs_9", "Zia", "plink_plus", "2026-12-20T00:00:00Z")], {
+    settings: SETTINGS,
+  });
+  assert.deepEqual(plus.assigned.map((a) => [a.key, a.kind]), [["zia", "founder_plus"]]);
+  // Wes paid through an unlisted link: a donation, not a sale.
+  assert.ok(!("wes" in numbers(assigned)));
+});
+
+test("the manifest block matches the app's contract, and an empty checkout keeps it", () => {
+  const block = founderBlock(SETTINGS, [{ no: 1, key: "ann" }, { no: 2, key: "bob" }]);
+  assert.deepEqual(Object.keys(block), [
+    "cap",
+    "sold",
+    "price_usd",
+    "checkout",
+    "until",
+    "plus_price_usd",
+    "plus_checkout",
+  ]);
+  assert.deepEqual(block, {
+    cap: 500,
+    sold: 2,
+    price_usd: 10,
+    checkout: "",
+    until: "",
+    plus_price_usd: 25,
+    plus_checkout: "",
+  });
+  for (const k of ["cap", "sold"]) assert.ok(Number.isInteger(block[k]) && block[k] >= 0);
+  for (const k of ["price_usd", "plus_price_usd"]) assert.equal(typeof block[k], "number");
+  for (const k of ["checkout", "until", "plus_checkout"]) assert.equal(typeof block[k], "string");
+
+  // A founders.json that is missing or half filled still yields the full block.
+  assert.deepEqual(Object.keys(founderBlock({}, [])), Object.keys(block));
+  assert.equal(founderBlock({ until: "soon" }, []).until, "");
+  assert.equal(founderBlock({ until: "2027-01-31", checkout: "https://buy.stripe.com/x" }, []).checkout, "https://buy.stripe.com/x");
+});
+
+test("founder_no lands on the matching card and the wall order is untouched", () => {
+  const wall = [{ name: "Bea", place: 1 }, { name: "ann", place: 2 }, { name: "Cy", place: 3 }];
+  const out = applyFounderNumbers(wall, [{ no: 1, key: "ann" }, { no: 2, key: "bea" }]);
+  assert.deepEqual(out.map((c) => c.name), ["Bea", "ann", "Cy"]);
+  assert.deepEqual(out.map((c) => c.founder_no), [2, 1, undefined]);
+  assert.ok(!("founder_no" in out[2]));
+  assert.ok(!("founder_no" in wall[0]), "input is not mutated");
+});

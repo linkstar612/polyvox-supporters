@@ -1,0 +1,201 @@
+// Founder numbers (R-OXB.3): the numbered Founder pack and the people who gave
+// before launch.
+//
+// The app draws a Founder plate ("No. 037 of 500"), puts Founders first on the
+// wall and shows how many numbers are taken. It reads two things from the
+// manifest: `founders`, the sale settings plus `sold`, and `founder_no` on a
+// supporter card.
+//
+// Numbers are permanent. A run never renumbers anybody: every assignment is
+// kept in founders-assigned.json, and a run only appends the next numbers for
+// people it has not seen before. That is why a gift recorded late, even one
+// dated before somebody already numbered, takes the next number instead of
+// sliding everyone after it down one.
+//
+// Pure: no network, no file I/O. aggregate.mjs reads and writes the files.
+
+import { createHash } from "node:crypto";
+
+import { fold } from "./cards.mjs";
+
+export const FOUNDER_DEFAULTS = {
+  cap: 500,
+  price_usd: 10,
+  plus_price_usd: 25,
+  until: "",
+  checkout: "",
+  plus_checkout: "",
+  launch: "2026-12-15",
+  stripe_payment_links: [],
+  stripe_plus_payment_links: [],
+};
+
+const str = (v) => (typeof v === "string" ? v.trim() : "");
+const num = (v, fallback) => (Number.isFinite(Number(v)) && v !== "" && v !== null ? Number(v) : fallback);
+const ids = (v) => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
+
+/** founders.json with every field present and typed. A missing or mistyped
+ *  field falls back to the default rather than failing the run: the same
+ *  script publishes the donation totals. */
+export function founderSettings(raw = {}) {
+  const r = raw ?? {};
+  const launch = str(r.launch);
+  return {
+    cap: Math.max(0, Math.floor(num(r.cap, FOUNDER_DEFAULTS.cap))),
+    price_usd: num(r.price_usd, FOUNDER_DEFAULTS.price_usd),
+    plus_price_usd: num(r.plus_price_usd, FOUNDER_DEFAULTS.plus_price_usd),
+    until: /^\d{4}-\d{2}-\d{2}$/.test(str(r.until)) ? str(r.until) : "",
+    checkout: str(r.checkout),
+    plus_checkout: str(r.plus_checkout),
+    launch: /^\d{4}-\d{2}-\d{2}$/.test(launch) ? launch : FOUNDER_DEFAULTS.launch,
+    stripe_payment_links: ids(r.stripe_payment_links),
+    stripe_plus_payment_links: ids(r.stripe_plus_payment_links),
+  };
+}
+
+/** The month a record falls in: its `month`, or the date its `at` names. */
+function monthOf(r) {
+  const m = str(r?.month);
+  if (/^\d{4}-\d{2}$/.test(m)) return m;
+  const at = str(r?.at);
+  return /^\d{4}-\d{2}-\d{2}/.test(at) ? at.slice(0, 7) : "";
+}
+
+/** The calendar date an `at` names, as written (its own zone), or "". */
+function dayOf(r) {
+  const at = str(r?.at);
+  return /^\d{4}-\d{2}-\d{2}/.test(at) && at.slice(0, 7) === monthOf(r) ? at.slice(0, 10) : "";
+}
+
+/** Epoch milliseconds of an exact `at`, or NaN for a bare date or none. */
+function instantOf(r) {
+  const at = str(r?.at);
+  return dayOf(r) && /T\d{2}:\d{2}/.test(at) ? Date.parse(at) : NaN;
+}
+
+/** "founder_plus", "founder" or "" for a record: a ledger entry marked with
+ *  the goal, or a Stripe payment made through a listed Payment Link. */
+export function purchaseKind(r, settings) {
+  const goal = str(r?.goal);
+  const link = str(r?.payment_link);
+  if (goal === "founder_plus" || (link && settings.stripe_plus_payment_links.includes(link))) {
+    return "founder_plus";
+  }
+  if (goal === "founder" || (link && settings.stripe_payment_links.includes(link))) return "founder";
+  return "";
+}
+
+/** Whether a record is a gift made before launch. A gift in the launch month
+ *  with no day cannot be placed either side of the date, so it is not
+ *  counted here and the caller reports it (`undated`). */
+function prelaunch(r, launch) {
+  const month = monthOf(r);
+  if (!month) return false;
+  if (month < launch.slice(0, 7)) return true;
+  if (month > launch.slice(0, 7)) return false;
+  const day = dayOf(r);
+  return Boolean(day) && day < launch;
+}
+
+/** The identity a number is kept under: the case-folded display name, which
+ *  is what the wall groups cards by (cards.mjs buildWall). A Founder pack
+ *  bought with no name still bought a number, so it is keyed by a digest of
+ *  its record id: the id itself is not published, only that it was a sale. */
+export function founderKey(r, { purchase = false } = {}) {
+  const name = fold(r?.name);
+  if (name) return name;
+  if (!purchase || !str(r?.id)) return "";
+  return `anon:${createHash("sha256").update(str(r.id)).digest("hex").slice(0, 16)}`;
+}
+
+/** `list` in the order the gifts were made. Month first. Within a month the
+ *  records keep their input order (stripe, then the ledger in file order,
+ *  then Afdian, as aggregate.mjs builds them), except that the records with an
+ *  exact time are sorted by it among the places they hold. That is ledger
+ *  order where there is no clock to go on, and the clock where there is. */
+export function giftOrder(list) {
+  const byMonth = new Map();
+  list.forEach((r, i) => {
+    const m = monthOf(r);
+    byMonth.set(m, [...(byMonth.get(m) ?? []), { r, i, t: instantOf(r) }]);
+  });
+  const out = [];
+  for (const m of [...byMonth.keys()].sort()) {
+    const slots = byMonth.get(m);
+    const timed = slots.filter((s) => !Number.isNaN(s.t)).sort((a, b) => a.t - b.t || a.i - b.i);
+    let k = 0;
+    for (const s of slots) out.push(Number.isNaN(s.t) ? s.r : timed[k++].r);
+  }
+  return out;
+}
+
+/** Every assignment after this run: the ones already made, unchanged, plus
+ *  the next numbers for new Founders, until `cap`.
+ *
+ *  Gifts before launch are numbered first, in the order they were made, one
+ *  number per person at their first gift. Then Founder pack sales, in
+ *  purchase order. Somebody who already holds a number never takes a second
+ *  one, whatever else they buy.
+ *
+ *  `records` is the wall's own input (every rail, after aliases and code
+ *  links). Returns `{ assigned, added, undated }`: `undated` lists the ids of
+ *  launch-month gifts with no day, which this cannot place. */
+export function assignFounders(records, { assigned = [], settings: raw } = {}) {
+  const settings = founderSettings(raw);
+  const kept = (assigned ?? []).filter((a) => a && str(a.key) && Number.isInteger(a.no) && a.no > 0);
+  const taken = new Set(kept.map((a) => a.key));
+  let next = kept.reduce((max, a) => Math.max(max, a.no), 0) + 1;
+
+  const gifts = [];
+  const sales = [];
+  const undated = [];
+  for (const r of records ?? []) {
+    const kind = purchaseKind(r, settings);
+    if (kind) {
+      sales.push({ ...r, founder_kind: kind });
+    } else if (prelaunch(r, settings.launch)) {
+      gifts.push(r);
+    } else if (monthOf(r) === settings.launch.slice(0, 7) && !dayOf(r) && fold(r?.name)) {
+      undated.push(str(r?.id) || fold(r.name));
+    }
+  }
+
+  const added = [];
+  const take = (r, kind, purchase) => {
+    const key = founderKey(r, { purchase });
+    if (!key || taken.has(key) || kept.length + added.length >= settings.cap) return;
+    taken.add(key);
+    added.push({ no: next++, key, month: monthOf(r), rail: str(r?.platform), kind });
+  };
+  for (const r of giftOrder(gifts)) take(r, "gift", false);
+  for (const r of giftOrder(sales)) take(r, r.founder_kind, true);
+
+  return { assigned: [...kept, ...added], added, undated };
+}
+
+/** The manifest's `founders` block, field for field what the app reads
+ *  (native/app/src/supporters_data.rs). An empty `checkout` keeps the block:
+ *  the pack is listed, just not buyable yet. */
+export function founderBlock(raw, assigned = []) {
+  const s = founderSettings(raw);
+  return {
+    cap: s.cap,
+    sold: Math.min((assigned ?? []).length, s.cap),
+    price_usd: s.price_usd,
+    checkout: s.checkout,
+    until: s.until,
+    plus_price_usd: s.plus_price_usd,
+    plus_checkout: s.plus_checkout,
+  };
+}
+
+/** The wall with `founder_no` on every card that holds a number. Matched on
+ *  the card's name before any card edit renames it, so call this before
+ *  `applyCardEdits`. Order is left alone: the app sorts Founders first. */
+export function applyFounderNumbers(cards, assigned = []) {
+  const byKey = new Map((assigned ?? []).map((a) => [a.key, a.no]));
+  return (cards ?? []).map((c) => {
+    const no = byKey.get(fold(c?.name));
+    return no ? { ...c, founder_no: no } : c;
+  });
+}

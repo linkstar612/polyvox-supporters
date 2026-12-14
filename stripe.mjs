@@ -131,6 +131,11 @@ export async function stripeSessions(key, {
       // R-OCS.10: the donation code the app put on the link. Stripe hands it
       // back verbatim, so this rail needs nothing typed by the donor.
       client_reference_id: s.client_reference_id ?? "",
+      // The `plink_…` the session was opened from, which is how a Founder
+      // pack sale is told apart from a donation (founders.mjs). Renewals do
+      // not carry it: a Founder pack is a one-off, so a renewal is never one.
+      payment_link:
+        typeof s.payment_link === "string" ? s.payment_link : (s.payment_link?.id ?? ""),
     };
     const sub = typeof s.subscription === "string" ? s.subscription : (s.subscription?.id ?? "");
     if (s.mode === "subscription" && sub) bySubscription.set(sub, { ...record, created: s.created });
