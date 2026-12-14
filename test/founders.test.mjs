@@ -239,3 +239,27 @@ test("founder_no lands on the matching card and the wall order is untouched", ()
   assert.ok(!("founder_no" in out[2]));
   assert.ok(!("founder_no" in wall[0]), "input is not mutated");
 });
+
+test("a WeChat or Alipay bill line sorts by the minute in its id, against Stripe's clock", () => {
+  // Stripe donors arrive first in the input and carry exact UTC times; the
+  // bill lines carry only their id's minute (China time, UTC+8). Without that
+  // minute the bills would fall in file order, behind every Stripe gift.
+  const records = [
+    gift("stripe:pi_late", "Late Stripe", "2026-09", { platform: "stripe", at: "2026-09-20T10:00:00Z" }),
+    gift("stripe:pi_mid", "Mid Stripe", "2026-09", { platform: "stripe", at: "2026-09-05T09:00:00Z" }),
+    gift("kofi:untimed", "Untimed Kofi", "2026-09"),
+    gift("wechat:2026-09-05-1651-1.00", "Early Bill", "2026-09", { platform: "wechat" }),
+    gift("alipay:2026-09-27-2008-80.00", "Last Bill", "2026-09", { platform: "alipay" }),
+  ];
+  // 16:51 UTC+8 is 08:51 UTC, before the 09:00 UTC Stripe gift that day. The
+  // untimed Ko-fi gift keeps its input slot; the timed ones sort around it.
+  assert.deepEqual(
+    giftOrder(records).map((r) => r.name),
+    ["Early Bill", "Mid Stripe", "Untimed Kofi", "Late Stripe", "Last Bill"],
+  );
+  const { assigned } = assignFounders(records, { settings: SETTINGS });
+  assert.deepEqual(
+    assigned.map((a) => [a.no, a.key]),
+    [[1, "early bill"], [2, "mid stripe"], [3, "untimed kofi"], [4, "late stripe"], [5, "last bill"]],
+  );
+});

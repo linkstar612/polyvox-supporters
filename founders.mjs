@@ -67,10 +67,21 @@ function dayOf(r) {
   return /^\d{4}-\d{2}-\d{2}/.test(at) && at.slice(0, 7) === monthOf(r) ? at.slice(0, 10) : "";
 }
 
-/** Epoch milliseconds of an exact `at`, or NaN for a bare date or none. */
+/** A hand-recorded WeChat or Alipay bill line keeps its own minute in the
+ *  ledger id (`wechat:2026-09-05-1651-1.00`), while `month` has no day. Those
+ *  bills read in China Standard Time (UTC+8), so the minute can sort against
+ *  Stripe's clock instead of falling back to file order, which is the order
+ *  the bills were typed in, not the order people gave. */
+function billInstant(r) {
+  const m = /^(?:wechat|alipay):(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})-/.exec(str(r?.id));
+  if (!m || m[1].slice(0, 7) !== monthOf(r)) return NaN;
+  return Date.parse(`${m[1]}T${m[2]}:${m[3]}:00+08:00`);
+}
+
+/** Epoch milliseconds of an exact `at` or bill-line id, or NaN for none. */
 function instantOf(r) {
   const at = str(r?.at);
-  return dayOf(r) && /T\d{2}:\d{2}/.test(at) ? Date.parse(at) : NaN;
+  return dayOf(r) && /T\d{2}:\d{2}/.test(at) ? Date.parse(at) : billInstant(r);
 }
 
 /** "founder_plus", "founder" or "" for a record: a ledger entry marked with
