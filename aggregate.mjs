@@ -116,7 +116,16 @@ const fx = { ...(manifest.fx ?? {}), rates: { ...(manifest.fx?.rates ?? {}) } };
 const cnyPerUsd = Number(overrides.fx?.cny_per_usd);
 if (Number.isFinite(cnyPerUsd) && cnyPerUsd > 0) fx.rates.CNY = cnyPerUsd;
 
-const key = process.env.STRIPE_RESTRICTED_KEY;
+// One read key per Stripe account, comma-separated in the one secret: the old
+// "Polyvox VRC" account first, then HGM LLC's (2026-12-16), so a sale on either
+// account is counted and numbered. A sale lives on exactly one account, so the
+// lists never overlap. Adding an account is an edit of the secret's value,
+// not of the workflow.
+const keys = (process.env.STRIPE_RESTRICTED_KEY ?? "")
+  .split(",")
+  .map((k) => k.trim())
+  .filter(Boolean);
+const key = keys[0] ?? "";
 if (!key) {
   console.warn(
     "STRIPE_RESTRICTED_KEY not set — Stripe totals skipped; ledger + overrides still applied.",
@@ -162,25 +171,25 @@ const skipPi = new Set(
 // so a Founder number it earned can be corrected by hand below.
 let stripeRecords = [];
 let stripeReversed = [];
-if (key) {
-  const { reversed, warnings } = await stripeReversals(key);
-  for (const w of warnings) console.warn(`Stripe: ${w}.`);
-  const sessions = await stripeSessions(key, {
+for (const [n, accountKey] of keys.entries()) {
+  const { reversed, warnings } = await stripeReversals(accountKey);
+  for (const w of warnings) console.warn(`Stripe account ${n + 1}: ${w}.`);
+  const sessions = await stripeSessions(accountKey, {
     skipPi,
     reversed,
     linkToGoal: LINK_TO_GOAL,
     defaultGoal: DEFAULT_GOAL,
   });
   const { entries, bySubscription } = sessions;
-  stripeReversed = sessions.reversed;
-  const renewals = await stripeRenewals(key, bySubscription, { skipPi, reversed });
-  stripeRecords = [...entries, ...renewals.entries];
+  stripeReversed.push(...sessions.reversed);
+  const renewals = await stripeRenewals(accountKey, bySubscription, { skipPi, reversed });
+  stripeRecords.push(...entries, ...renewals.entries);
   console.log(
-    `Stripe: ${entries.length} session(s), ${renewals.entries.length} renewal(s)` +
+    `Stripe account ${n + 1} of ${keys.length}: ${entries.length} session(s), ${renewals.entries.length} renewal(s)` +
       (renewals.skipped
         ? `; ${renewals.skipped} renewal(s) skipped, their subscription has no known Checkout Session`
         : "") +
-      (stripeReversed.length ? `; ${stripeReversed.length} refunded or disputed session(s) left out` : ""),
+      (sessions.reversed.length ? `; ${sessions.reversed.length} refunded or disputed session(s) left out` : ""),
   );
 }
 
