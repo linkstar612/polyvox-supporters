@@ -66,6 +66,26 @@ test("the donor's email never leaves the Worker", async () => {
   assert.equal(JSON.stringify(sent[0].payload).includes("a@b.example"), false);
 });
 
+// Security audit F-0d7132a4b8: the Ko-fi token is the only gate on this door,
+// so it goes through the same constant-time compare as the Stripe signature.
+test("a wrong, short, long or non-string Ko-fi token is acknowledged and dispatches nothing", async () => {
+  for (const verification_token of ["tox", "to", "tokk", "", 7, ["tok"], null, { tok: 1 }]) {
+    const { status, sent } = await deliver({ verification_token });
+    assert.equal(status, 200, JSON.stringify(verification_token));
+    assert.equal(sent.length, 0, JSON.stringify(verification_token));
+  }
+  assert.equal((await deliver({})).sent.length, 1);
+});
+
+test("the Ko-fi token is compared in constant time, never with !==", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../worker/kofi-doorman.js", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /verification_token\s*[!=]==?/);
+  assert.doesNotMatch(src, /[!=]==?\s*env\.KOFI_TOKEN/);
+  assert.match(src, /const token = event\.verification_token;/);
+  assert.match(src, /!sameText\(\s*token\s*,\s*env\.KOFI_TOKEN\s*\)/);
+});
+
 // --- /stripe: the doorbell ---------------------------------------------------
 //
 // What this pins: only a correctly signed, fresh Stripe event of a paid kind

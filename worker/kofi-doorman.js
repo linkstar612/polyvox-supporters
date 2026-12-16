@@ -70,8 +70,10 @@ export default {
 
     // The only thing standing between this endpoint and anyone who finds the
     // URL. Compared in full, and the response is deliberately identical in
-    // shape to a success so a prober learns nothing.
-    if (event.verification_token !== env.KOFI_TOKEN) {
+    // shape to a success so a prober learns nothing. Constant-time, like the
+    // Stripe signature (security audit F-0d7132a4b8).
+    const token = event.verification_token;
+    if (typeof token !== "string" || !sameText(token, env.KOFI_TOKEN)) {
       return new Response("ok", { status: 200 });
     }
 

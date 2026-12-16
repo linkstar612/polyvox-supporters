@@ -139,7 +139,9 @@ export function parseOrderMail(raw, { goal = "living" } = {}) {
   if (!order) return null;
   // The receiving server's verdict: its Authentication-Results sits above any a sender wrote,
   // and splitMessage keeps the first. Anyone can type BOOTH's address into a From line.
-  if (!/\bdkim=pass\s+header\.i=@booth\.pm\b/i.test(headers["authentication-results"] || "")) {
+  // The signing domain must be booth.pm or a subdomain of it, ending at a space, `;` or the end:
+  // `\b` there let booth.pm.attacker.example through (security audit F-69f67af571).
+  if (!/\bdkim=pass\s+header\.i=@(?:[a-z0-9-]+\.)*booth\.pm(?=[\s;]|$)/i.test(headers["authentication-results"] || "")) {
     throw new Error(`order ${order}: no DKIM pass for booth.pm, refusing a mail that only claims to be BOOTH`);
   }
   const text = bodyText(headers, body).replace(/\r\n/g, "\n");

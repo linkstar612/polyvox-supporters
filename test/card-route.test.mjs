@@ -16,6 +16,7 @@ import {
   codeHash,
   donationCode,
   handleCard,
+  licenseFileTexts,
   licenseSigned,
 } from "../worker/card-route.js";
 import doorman from "../worker/kofi-doorman.js";
@@ -206,6 +207,80 @@ test("one code gets one edit per interval; clearing is an edit too", async () =>
   assert.deepEqual(Object.keys(JSON.parse(github.files.get("card-edits.json")).edits[key]), ["at"]);
 });
 
+// Security audit F-f707daa4f1: the signature covers the parsed fields, not the
+// file's bytes, so any other spelling of a signed license would derive another
+// code. Only the bytes an issuer writes are accepted.
+
+/** The signed fields and signature of a test license, as an object. */
+const signedOf = async (over) => JSON.parse(await licenseText(over));
+
+/** A license in issue_license's layout, spelled out by hand the way serde_json's
+ *  `to_string_pretty` writes it (two-space indent, `": "`, no trailing newline),
+ *  so this does not test JSON.stringify against itself. */
+function prettyByHand(s) {
+  return [
+    "{",
+    `  "licensee": "${s.licensee}",`,
+    `  "issued_at": "${s.issued_at}",`,
+    `  "hwid_hash": "${s.hwid_hash}",`,
+    '  "expires_at": null,',
+    `  "role": "${s.role}",`,
+    `  "min_version": "${s.min_version}",`,
+    '  "entitlements": [',
+    '    "study",',
+    '    "community"',
+    "  ],",
+    `  "signature": "${s.signature}"`,
+    "}",
+  ].join("\n");
+}
+
+test("the mint's compact layout and issue_license's pretty layout are the file texts", async () => {
+  const s = await signedOf({ min_version: "0.9.0", entitlements: ["study", "community"] });
+  const compact =
+    `{"licensee":"${s.licensee}","issued_at":"${s.issued_at}","hwid_hash":"${s.hwid_hash}",` +
+    `"expires_at":null,"role":"","min_version":"0.9.0","entitlements":["study","community"],` +
+    `"signature":"${s.signature}"}`;
+  assert.deepEqual(licenseFileTexts(s), [compact, prettyByHand(s)]);
+});
+
+test("both issuer layouts are accepted, and the code is the file's own", async () => {
+  for (const text of licenseFileTexts(await signedOf({ min_version: "0.9.0", entitlements: ["study", "community"] }))) {
+    const key = await codeHash(await donationCode(text));
+    const github = fakeGitHub({ cardCodes: [key] });
+    const r = await post({ license: text, name: "Mei" }, { github });
+    assert.equal(r.status, 200, text);
+    assert.equal(r.body.key, key);
+  }
+});
+
+test("a re-spelled copy of a signed license is refused, even when its code names a card", async () => {
+  const s = await signedOf();
+  const compact = JSON.stringify(s);
+  const { signature, ...rest } = s;
+  const variants = [
+    `${compact} `,
+    `${compact}\n`,
+    `﻿${compact}`,
+    ` ${compact}`,
+    JSON.stringify(s, null, 4),
+    JSON.stringify(s, null, "\t"),
+    JSON.stringify({ signature, ...rest }),
+    JSON.stringify({ ...s, padding: "x".repeat(9) }),
+    compact.replace('"licensee"', '"licensee":"decoy","licensee"'),
+    compact.replace("auto-", "\\u0061uto-"),
+    compact.replace(":null", ": null"),
+  ];
+  for (const text of variants) {
+    // Every variant still carries a valid signature: that is the gap.
+    assert.equal(await licenseSigned(JSON.parse(text.replace(/^﻿/, "")), KEYS), true, text);
+    const github = fakeGitHub({ cardCodes: [await codeHash(await donationCode(text))] });
+    const r = await post({ license: text, name: "Mallory" }, { github });
+    assert.deepEqual(r, { status: 403, body: { error: "bad_license" } }, text);
+    assert.equal(github.calls.length, 0, text);
+  }
+});
+
 test("the doorman routes /card before the Ko-fi form branch", async () => {
   const github = fakeGitHub();
   const real = globalThis.fetch;
@@ -220,4 +295,27 @@ test("the doorman routes /card before the Ko-fi form branch", async () => {
   } finally {
     globalThis.fetch = real;
   }
+});
+
+// The mint and the app sign `device_key` (security audit C1), last and omitted when unset.
+// The body is spelled out here rather than built with canonicalBodyOfSigned, so a dropped
+// field shows up as a refused license instead of a test that signs what it checks.
+test("a device-bound license from the mint is accepted, and its code is its own text's", async () => {
+  const body = {
+    licensee: "auto-2026-09-01",
+    issued_at: "2026-09-01",
+    hwid_hash: "0123456789abcdef0123",
+    expires_at: null,
+    role: "",
+    entitlements: ["study"],
+    device_key: "AAAA",
+  };
+  const sig = new Uint8Array(
+    await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, new TextEncoder().encode(JSON.stringify(body))),
+  );
+  const text = JSON.stringify({ ...body, signature: btoa(String.fromCharCode(...sig)) });
+  const key = await codeHash(await donationCode(text));
+  const r = await post({ license: text, name: "Mei" }, { github: fakeGitHub({ cardCodes: [key] }) });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.key, key);
 });
