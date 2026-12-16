@@ -480,8 +480,9 @@ export function cardCodes(records) {
 
 /// The fields a card edit can carry, in the order card-edit.mjs checks them.
 const EDIT_FIELDS = ["name", "tagline", "accent", "background", "avatar_url"];
-/// The guild card look (R-OXB.4, R-OXB.6, R-OXB.7), checked per card.
-const LOOK_FIELDS = ["plate", "emblem", "stamps", "title"];
+/// The guild card look (R-OXB.4, R-OXB.6, R-OXB.7), checked per card, plus
+/// the motif, frame and stats strip (R-OXB.5).
+const LOOK_FIELDS = ["motif", "frame", "plate", "emblem", "stamps", "title", "stats"];
 
 /// The wall with each supporter's own edit applied (R-OJJ.11).
 ///
@@ -521,12 +522,15 @@ export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts 
       out.name = edit.name;
       taken.add(fold(edit.name));
     }
-    for (const f of EDIT_FIELDS.slice(1)) {
-      if (edit[f]) out[f] = edit[f];
-    }
     // Checked against this card, field by field, so a plate the card has not
-    // earned drops the plate and keeps the title.
+    // earned drops the plate and keeps the title. A backdrop with a tier or
+    // Founder unlock (R-OXB.5) is checked the same way.
     const progress = cardProgress(c);
+    for (const f of EDIT_FIELDS.slice(1)) {
+      if (!edit[f]) continue;
+      if (f === "background" && checkLook(CARD_CATALOG, CARD_FORMS, { background: edit[f] }, progress)) continue;
+      out[f] = edit[f];
+    }
     for (const f of LOOK_FIELDS) {
       if (look[f] === undefined) continue;
       if (!checkLook(CARD_CATALOG, CARD_FORMS, { [f]: look[f] }, progress)) out[f] = look[f];
