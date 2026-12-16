@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "updated_at": "2026-12-16T01:09:34.360Z",
-  "cn_alipay_url": "https://qr.alipay.com/fkx14384xioygstaelud788",
-  "cn_wechat_url": "wxp://f2f0A9cBJGuK35Q_ORclkPEoLvRnarv0-O2anGVzEJLjtSwbjkkQTDjez35EAkqVZ_qV",
+  "cn_alipay_url": "",
+  "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
     {
       "id": "living",
@@ -659,7 +659,7 @@
     "cap": 500,
     "sold": 15,
     "price_usd": 10,
-    "checkout": "https://buy.stripe.com/28EbJ2fcugF3dXK1un1Nu0i",
+    "checkout": "https://buy.stripe.com/cNieVe5zWgktaQ88XQ7EQ00",
     "until": "",
     "plus_price_usd": 25,
     "plus_checkout": ""
