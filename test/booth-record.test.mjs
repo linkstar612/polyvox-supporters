@@ -101,6 +101,34 @@ test("a mail that only claims to be BOOTH is refused", () => {
   assert.throws(() => parseOrderMail(orderMail({ auth: "mx.google.com; dkim=pass header.i=@example.com" })), /DKIM/);
 });
 
+// Security audit F-69f67af571: the signing domain is booth.pm or a subdomain of
+// it, never a domain that merely starts with "booth.pm".
+test("a DKIM pass for a look-alike of booth.pm is refused", () => {
+  for (const domain of [
+    "booth.pm.attacker.example",
+    "booth.pm-x.example",
+    "booth.pmx",
+    "evil-booth.pm",
+    "xbooth.pm",
+    "booth.pm.",
+  ]) {
+    const auth = `mx.google.com; dkim=pass header.i=@${domain} header.s=s1 header.b=abc;`;
+    assert.throws(() => parseOrderMail(orderMail({ auth })), /DKIM/, domain);
+  }
+});
+
+test("a DKIM pass for booth.pm or a subdomain of it, in any case, is accepted", () => {
+  for (const auth of [
+    DKIM_PASS,
+    "mx.google.com; dkim=pass header.i=@BOOTH.PM header.s=s1",
+    "mx.google.com; dkim=pass header.i=@mail.booth.pm header.s=s1",
+    "mx.google.com; dkim=pass header.i=@a-1.Mail.booth.pm;",
+    "mx.google.com; dkim=pass header.i=@booth.pm",
+  ]) {
+    assert.equal(parseOrderMail(orderMail({ auth })).amount, 500, auth);
+  }
+});
+
 test("an order notice in an unexpected shape fails loudly", () => {
   assert.throws(() => parseOrderMail(orderMail({ link: "99999999" })), /does not link/);
   assert.throws(() => parseOrderMail(orderMail({ total: null })), /Total/);

@@ -67,7 +67,24 @@ export function canonicalBodyOfSigned(signed) {
   if (Array.isArray(signed?.entitlements) && signed.entitlements.length > 0) {
     body.entitlements = signed.entitlements;
   }
+  // The bound device key, last and omitted when unset, as the mint's canonical.js and
+  // `License::device_key` write it. Without it a device-bound license fails the signature here.
+  if (signed?.device_key) body.device_key = signed.device_key;
   return body;
+}
+
+/// The texts a `polyvox.lic` holding these signed fields can have, byte for
+/// byte. The app writes the file verbatim as an issuer sent it (polyvox-license
+/// `write_verified_license`), and there are two issuers: the license mint
+/// answers `JSON.stringify({ ...canonicalBody, signature })`, and the owner's
+/// `issue_license` writes serde_json's `to_string_pretty` of `SignedLicense`
+/// (two-space indent, `": "`, no trailing newline), which `JSON.stringify(_,
+/// null, 2)` reproduces for strings, null and string arrays. Security audit
+/// F-f707daa4f1: the signature covers the parsed fields, not the bytes, so a
+/// text outside this list is refused rather than hashed into another code.
+export function licenseFileTexts(signed) {
+  const file = { ...canonicalBodyOfSigned(signed), signature: signed?.signature };
+  return [JSON.stringify(file), JSON.stringify(file, null, 2)];
 }
 
 const hexBytes = (hex) => Uint8Array.from(hex.match(/../g), (h) => Number.parseInt(h, 16));
@@ -188,13 +205,17 @@ export async function handleCard(request, env, { now = Date.now(), keys } = {}) 
   } catch {
     return json({ error: "bad_license" }, 403);
   }
+  // One text per signed license and layout, so the code below cannot be ground
+  // by re-spacing, re-ordering or padding a signed license (F-f707daa4f1).
+  const fileText = licenseFileTexts(signed).find((t) => t === licenseText);
+  if (fileText === undefined) return json({ error: "bad_license" }, 403);
   if (!(await licenseSigned(signed, keys ?? LICENSE_KEYS_HEX.map(hexBytes)))) {
     return json({ error: "bad_license" }, 403);
   }
   if (String(signed.hwid_hash ?? "").trim().toLowerCase() === TRANSFERABLE_HWID) {
     return json({ error: "license_not_machine_bound" }, 403);
   }
-  const key = await codeHash(await donationCode(licenseText));
+  const key = await codeHash(await donationCode(fileText));
 
   // Nothing above touched GitHub, so a prober spends none of the token.
   if (!env.GH_TOKEN || !env.GH_REPO) return json({ error: "not_configured" }, 503);
