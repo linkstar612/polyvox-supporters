@@ -236,7 +236,8 @@ if (unknownCurrencies.size) {
 // only the binding decides who edits a card, whose trophies a code unlocks and
 // whose Founder number a payment can take.
 const cardOwnersFile = await read("card-owners.json", { owners: {}, approved: {} });
-const cardOwners = bindCardOwners(records, cardOwnersFile);
+// A run without Stripe binds nobody new: it may not see who paid first.
+const cardOwners = bindCardOwners(records, cardOwnersFile, { append: Boolean(key) });
 await writeFile(
   "card-owners.json",
   `${JSON.stringify(

@@ -29,8 +29,12 @@ const hashOf = (v) => String(v ?? "").trim().toLowerCase();
  *
  *  `records` are the aggregator's records after aliases and code links. They
  *  are read in payment order (founders.mjs `giftOrder`: month, then clock),
- *  so the code that paid first under a name is the one that owns it. */
-export function bindCardOwners(records, previous = {}) {
+ *  so the code that paid first under a name is the one that owns it.
+ *
+ *  `append: false` keeps every owner already written and adds none: for a
+ *  run that could not read Stripe, where the first code it sees under a name
+ *  may not be the first that paid, and a binding is kept for good. */
+export function bindCardOwners(records, previous = {}, { append = true } = {}) {
   const owners = new Map();
   for (const [name, hash] of Object.entries(previous?.owners ?? {})) {
     const key = fold(name);
@@ -43,7 +47,7 @@ export function bindCardOwners(records, previous = {}) {
     if (key && hashes.length) approved.set(key, [...new Set([...(approved.get(key) ?? []), ...hashes])]);
   }
   const added = [];
-  const coded = (records ?? []).filter((r) => fold(r?.name) && codeFrom(r));
+  const coded = append ? (records ?? []).filter((r) => fold(r?.name) && codeFrom(r)) : [];
   for (const r of giftOrder(coded)) {
     const key = fold(r.name);
     if (owners.has(key)) continue;

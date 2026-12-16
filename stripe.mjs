@@ -111,10 +111,12 @@ const invoicePi = (inv) =>
  *  A payment recorded before this rail was switched on would otherwise be
  *  counted a second time the moment it was.
  *
- *  `reversed` holds the PaymentIntents `stripeReversals` found refunded in
- *  full or disputed. A session paid through one is left out and returned in
- *  `reversed` instead, for the run log: Stripe keeps a session's
- *  `payment_status` at "paid" after the money went back.
+ *  `reversed` holds the PaymentIntents and invoices `stripeReversals` found
+ *  refunded in full or disputed. A session paid through one is left out and
+ *  returned in `reversed` instead, for the run log: Stripe keeps a session's
+ *  `payment_status` at "paid" after the money went back. A one-off session
+ *  is matched by its PaymentIntent; a subscription signup only by its
+ *  invoice, which a charge names on API versions before 2025-03-31.
  *
  *  Returns the records and `bySubscription`, the record of each subscription
  *  signup keyed by subscription id, which is what a renewal is attributed by.
@@ -161,7 +163,9 @@ export async function stripeSessions(key, {
     if (s.mode === "subscription" && sub) bySubscription.set(sub, { ...record, created: s.created });
     if (s.payment_intent && skipPi.has(s.payment_intent)) continue;
     const pi = typeof s.payment_intent === "string" ? s.payment_intent : (s.payment_intent?.id ?? "");
-    if (pi && reversed.has(pi)) {
+    // A subscription signup carries no PaymentIntent, only its first invoice.
+    const inv = typeof s.invoice === "string" ? s.invoice : (s.invoice?.id ?? "");
+    if ((pi && reversed.has(pi)) || (inv && reversed.has(inv))) {
       reversedEntries.push(record);
       continue;
     }

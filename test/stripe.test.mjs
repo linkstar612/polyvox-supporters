@@ -234,6 +234,8 @@ test("a session or renewal refunded in full or disputed is left out and reported
     { id: "ch_1", payment_intent: "pi_oneoff", refunded: true },
     { id: "ch_2", payment_intent: "pi_partial", refunded: false, amount_refunded: 100 },
     { id: "ch_3", payment_intent: "pi_inv", invoice: "in_oct", refunded: true },
+    // A refunded subscription signup: the charge names the signup invoice.
+    { id: "ch_4", invoice: "in_signup_first", refunded: true },
   ];
   const disputes = [
     { id: "dp_1", payment_intent: "pi_lost", status: "lost" },
@@ -249,11 +251,21 @@ test("a session or renewal refunded in full or disputed is left out and reported
   };
   const { reversed, warnings } = await stripeReversals("rk_test", { fetchImpl: impl });
   assert.deepEqual(warnings, []);
-  assert.deepEqual([...reversed].sort(), ["in_oct", "pi_inv", "pi_lost", "pi_oneoff", "pi_open"]);
+  assert.deepEqual(
+    [...reversed].sort(),
+    ["in_oct", "in_signup_first", "pi_inv", "pi_lost", "pi_oneoff", "pi_open"],
+  );
 
   const s = await stripeSessions("rk_test", { ...OPTS, reversed, fetchImpl: impl });
   assert.deepEqual(s.entries.map((e) => e.id), ["stripe:cs_signup"]);
   assert.deepEqual(s.reversed.map((e) => e.id), ["stripe:cs_oneoff"]);
+
+  const refundedSignup = { ...signup, invoice: "in_signup_first" };
+  const t = await stripeSessions("rk_test", { ...OPTS, reversed, fetchImpl: fakeStripe({ sessions: [refundedSignup] }) });
+  assert.deepEqual(t.entries, []);
+  assert.deepEqual(t.reversed.map((e) => e.id), ["stripe:cs_signup"]);
+  // Its renewals are money of their own and still attribute.
+  assert.equal(t.bySubscription.has("sub_known"), true);
   const r = await stripeRenewals("rk_test", s.bySubscription, { reversed, fetchImpl: impl });
   assert.deepEqual(r.entries.map((e) => e.id), ["stripe-inv:in_sep"]);
 });

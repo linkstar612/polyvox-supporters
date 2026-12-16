@@ -313,6 +313,16 @@ test("a sale under a name that already holds a number is reported, not dropped s
   const run = assignFounders(records, { settings: SETTINGS, owners: bindCardOwners(records) });
   assert.deepEqual(numbers(run.assigned), { una: 1 });
   assert.deepEqual(run.collisions, ["booth:1"]);
+
+  // A sale that holds its own number is not reported again on the next run.
+  const lone = [gift("booth:2", "Vee", "2026-12", { platform: "booth", goal: "founder", at: "2026-12-16T12:00:00Z" })];
+  const first = assignFounders(lone, { settings: SETTINGS });
+  assert.deepEqual(first.collisions, []);
+  const second = assignFounders(lone, { settings: SETTINGS, assigned: first.assigned });
+  assert.deepEqual(second.assigned, first.assigned);
+  assert.deepEqual(second.collisions, []);
+  const again = assignFounders(records, { settings: SETTINGS, assigned: run.assigned });
+  assert.deepEqual(again.collisions, ["booth:1"]);
 });
 
 test("a refunded payment names the Founder number its key holds", () => {

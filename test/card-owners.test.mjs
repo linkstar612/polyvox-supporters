@@ -83,6 +83,12 @@ test("an owner already written is kept, whatever order the records arrive in", (
   assert.deepEqual(reversed.owners, { mei: MEI });
 });
 
+test("a run that could not read Stripe keeps every owner and binds nobody new", () => {
+  const binding = bindCardOwners(RECORDS, { owners: { bo: MALLORY } }, { append: false });
+  assert.deepEqual(binding.owners, { bo: MALLORY });
+  assert.deepEqual(binding.added, []);
+});
+
 test("an approved second code owns the card too, and bad entries are dropped", () => {
   const SECOND = hashCode("PV-BBBBBB");
   const binding = bindCardOwners(RECORDS, {

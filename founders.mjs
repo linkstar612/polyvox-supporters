@@ -166,11 +166,12 @@ export function giftOrder(list) {
  *  order and then kept forever.
  *
  *  `owners` (card-owners.mjs) keeps a payment under another supporter's name
- *  off that name's number (`founderKey`). `collisions` lists the ids of the
- *  sales that took no number because their name already holds one, and of
- *  the sales keyed apart from the name they carried, for the owner to
- *  review: a sale with no code cannot be told apart from the holder buying
- *  again. */
+ *  off that name's number (`founderKey`). `collisions` lists, for the owner
+ *  to review, the ids of the sales whose name an earlier gift or sale in
+ *  these records already claimed, and of the sales keyed apart from the name
+ *  they carried: a sale with no code cannot be told apart from the holder
+ *  buying again. A sale that alone holds its name's number is not listed,
+ *  however many runs have kept it. */
 export function assignFounders(records, { assigned = [], settings: raw, append = true, owners = null } = {}) {
   const settings = founderSettings(raw);
   const kept = (assigned ?? []).filter((a) => a && str(a.key) && Number.isInteger(a.no) && a.no > 0);
@@ -193,9 +194,12 @@ export function assignFounders(records, { assigned = [], settings: raw, append =
 
   const added = [];
   const collisions = [];
+  const claimed = new Set();
   const take = (r, kind, purchase) => {
     const key = founderKey(r, { purchase, owners });
-    if (purchase && key && (taken.has(key) || (fold(r?.name) && key !== fold(r.name)))) {
+    const again = Boolean(key) && claimed.has(key);
+    if (key) claimed.add(key);
+    if (purchase && key && (again || (fold(r?.name) && key !== fold(r.name)))) {
       collisions.push(str(r?.id) || key);
     }
     if (!append || !key || taken.has(key) || kept.length + added.length >= settings.cap) return;
