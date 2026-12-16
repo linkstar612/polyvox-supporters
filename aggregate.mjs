@@ -124,7 +124,16 @@ const fx = { ...(manifest.fx ?? {}), rates: { ...(manifest.fx?.rates ?? {}) } };
 const cnyPerUsd = Number(overrides.fx?.cny_per_usd);
 if (Number.isFinite(cnyPerUsd) && cnyPerUsd > 0) fx.rates.CNY = cnyPerUsd;
 
-const key = process.env.STRIPE_RESTRICTED_KEY;
+// One read key per Stripe account, comma-separated in the one secret: the old
+// "Polyvox VRC" account first, then HGM LLC's (2026-12-16), so a sale on either
+// account is counted and numbered. A sale lives on exactly one account, so the
+// lists never overlap. Adding an account is an edit of the secret's value,
+// not of the workflow.
+const keys = (process.env.STRIPE_RESTRICTED_KEY ?? "")
+  .split(",")
+  .map((k) => k.trim())
+  .filter(Boolean);
+const key = keys[0] ?? "";
 if (!key) {
   console.warn(
     "STRIPE_RESTRICTED_KEY not set — Stripe totals skipped; ledger + overrides still applied.",
@@ -167,16 +176,16 @@ const skipPi = new Set(
 // Renewals of a "Fund monthly" subscription are invoices, attributed to the
 // goal and the donor of the Checkout Session that started the subscription.
 let stripeRecords = [];
-if (key) {
-  const { entries, bySubscription } = await stripeSessions(key, {
+for (const [n, accountKey] of keys.entries()) {
+  const { entries, bySubscription } = await stripeSessions(accountKey, {
     skipPi,
     linkToGoal: LINK_TO_GOAL,
     defaultGoal: DEFAULT_GOAL,
   });
-  const renewals = await stripeRenewals(key, bySubscription, { skipPi });
-  stripeRecords = [...entries, ...renewals.entries];
+  const renewals = await stripeRenewals(accountKey, bySubscription, { skipPi });
+  stripeRecords.push(...entries, ...renewals.entries);
   console.log(
-    `Stripe: ${entries.length} session(s), ${renewals.entries.length} renewal(s)` +
+    `Stripe account ${n + 1} of ${keys.length}: ${entries.length} session(s), ${renewals.entries.length} renewal(s)` +
       (renewals.skipped
         ? `; ${renewals.skipped} renewal(s) skipped, their subscription has no known Checkout Session`
         : ""),
