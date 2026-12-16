@@ -16,7 +16,7 @@
 
 import { createHash } from "node:crypto";
 
-import { fold } from "./cards.mjs";
+import { codeFrom, codeOwns, fold, hashCode } from "./cards.mjs";
 
 export const FOUNDER_DEFAULTS = {
   cap: 500,
@@ -113,10 +113,17 @@ function prelaunch(r, launch) {
 /** The identity a number is kept under: the case-folded display name, which
  *  is what the wall groups cards by (cards.mjs buildWall). A Founder pack
  *  bought with no name still bought a number, so it is keyed by a digest of
- *  its record id: the id itself is not published, only that it was a sale. */
-export function founderKey(r, { purchase = false } = {}) {
+ *  its record id: the id itself is not published, only that it was a sale.
+ *
+ *  `owners` is card-owners.mjs `bindCardOwners`. A payment that carries a
+ *  donation code which does not own the card its name names is somebody else
+ *  using that name: it never takes or blocks that card's number. A gift of
+ *  that kind takes none; a sale is keyed by its digest, as if unnamed. */
+export function founderKey(r, { purchase = false, owners = null } = {}) {
   const name = fold(r?.name);
-  if (name) return name;
+  const code = codeFrom(r);
+  const stranger = Boolean(owners && name && code && !codeOwns(owners, name, hashCode(code)));
+  if (name && !stranger) return name;
   if (!purchase || !str(r?.id)) return "";
   return `anon:${createHash("sha256").update(str(r.id)).digest("hex").slice(0, 16)}`;
 }
@@ -156,8 +163,15 @@ export function giftOrder(list) {
  *
  *  `append: false` keeps every number already given and adds none: for a run
  *  that could not read every rail, where a new number would be given out of
- *  order and then kept forever. */
-export function assignFounders(records, { assigned = [], settings: raw, append = true } = {}) {
+ *  order and then kept forever.
+ *
+ *  `owners` (card-owners.mjs) keeps a payment under another supporter's name
+ *  off that name's number (`founderKey`). `collisions` lists the ids of the
+ *  sales that took no number because their name already holds one, and of
+ *  the sales keyed apart from the name they carried, for the owner to
+ *  review: a sale with no code cannot be told apart from the holder buying
+ *  again. */
+export function assignFounders(records, { assigned = [], settings: raw, append = true, owners = null } = {}) {
   const settings = founderSettings(raw);
   const kept = (assigned ?? []).filter((a) => a && str(a.key) && Number.isInteger(a.no) && a.no > 0);
   const taken = new Set(kept.map((a) => a.key));
@@ -178,8 +192,12 @@ export function assignFounders(records, { assigned = [], settings: raw, append =
   }
 
   const added = [];
+  const collisions = [];
   const take = (r, kind, purchase) => {
-    const key = founderKey(r, { purchase });
+    const key = founderKey(r, { purchase, owners });
+    if (purchase && key && (taken.has(key) || (fold(r?.name) && key !== fold(r.name)))) {
+      collisions.push(str(r?.id) || key);
+    }
     if (!append || !key || taken.has(key) || kept.length + added.length >= settings.cap) return;
     taken.add(key);
     added.push({ no: next++, key, month: monthOf(r), rail: str(r?.platform), kind });
@@ -187,7 +205,7 @@ export function assignFounders(records, { assigned = [], settings: raw, append =
   for (const r of giftOrder(gifts)) take(r, "gift", false);
   for (const r of giftOrder(sales)) take(r, r.founder_kind, true);
 
-  return { assigned: [...kept, ...added], added, undated };
+  return { assigned: [...kept, ...added], added, undated, collisions };
 }
 
 /** The manifest's `founders` block, field for field what the app reads
@@ -215,4 +233,19 @@ export function applyFounderNumbers(cards, assigned = []) {
     const no = byKey.get(fold(c?.name));
     return no ? { ...c, founder_no: no } : c;
   });
+}
+
+/** The Founder numbers held under the keys of `records`, as `{ id, no }`.
+ *  For the run log: a number is permanent, so one whose Stripe payment was
+ *  refunded or disputed (stripe.mjs `stripeReversals`) stays until the owner
+ *  edits founders-assigned.json by hand, and this names it. A name-keyed
+ *  number may come from another payment by the same card. */
+export function heldNumbers(records, assigned = [], { owners = null } = {}) {
+  const byKey = new Map((assigned ?? []).map((a) => [a?.key, a?.no]));
+  const out = [];
+  for (const r of records ?? []) {
+    const no = byKey.get(founderKey(r, { purchase: true, owners }));
+    if (no) out.push({ id: str(r?.id), no });
+  }
+  return out;
 }

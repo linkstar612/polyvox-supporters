@@ -24,3 +24,20 @@ export function goalTotal(goal, records, { manualUsd = {}, nowMs = Date.now() } 
   const manual = Number(manualUsd?.[goal.id]) || 0;
   return Math.round((earned + manual) * 100) / 100;
 }
+
+/** A ledger or Stripe amount in USD. Amounts are recorded in the currency
+ *  actually charged, and `fx.rates[CUR]` (the manifest's USD-base snapshot)
+ *  is USD to CUR, so the inverse converts back.
+ *
+ *  A currency the table does not list counts as 0 and is added to `unknown`
+ *  for the run log, until its rate is added to manifest.json -> fx.rates.
+ *  It used to count at par, which reads 26,000 VND as $26,000 on the goal bar
+ *  and the payer's band. */
+export function toUsd(amount, currency, fx, unknown = null) {
+  const code = String(currency || "USD").toUpperCase();
+  if (code === "USD") return amount;
+  const rate = fx?.rates?.[code];
+  if (typeof rate === "number" && rate > 0) return amount / rate;
+  unknown?.add(code);
+  return 0;
+}

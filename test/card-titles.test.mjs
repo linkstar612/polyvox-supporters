@@ -14,6 +14,7 @@ import { test } from "node:test";
 import { CARD_CATALOG, CARD_FORMS, CARD_GOLDEN } from "../card-catalog.mjs";
 import { cardProgress, checkEdit, lookShape, titleShape } from "../card-edit.mjs";
 import { allRenders, checkLook, checkTitle, fnv64, renderTitle } from "../card-titles.mjs";
+import { bindCardOwners } from "../card-owners.mjs";
 import { applyCardEdits, buildWall, cardCodes, hashCode } from "../cards.mjs";
 import { handleCard } from "../worker/card-route.js";
 
@@ -132,7 +133,7 @@ test("the aggregator keeps an earned look and drops what the card has not earned
     title: title(["p.quality_role", "w.curious", "w.patron"]),
   };
   const edits = { [hashCode("PV-AAAAAA")]: look, [hashCode("PV-BBBBBB")]: look };
-  const out = applyCardEdits(wall, { edits, owners: cardCodes(records) });
+  const out = applyCardEdits(wall, { edits, owners: cardCodes(bindCardOwners(records)) });
   const mei = out.find((c) => c.name === "Mei");
   const bo = out.find((c) => c.name === "Bo");
   assert.equal(mei.tier, "supporter");
@@ -150,7 +151,7 @@ test("the aggregator keeps an earned look and drops what the card has not earned
   // A hand edit with a bad shape never reaches the wall.
   const bad = applyCardEdits(wall, {
     edits: { [hashCode("PV-AAAAAA")]: { title: "typed text", plate: "slate" } },
-    owners: cardCodes(records),
+    owners: cardCodes(bindCardOwners(records)),
   });
   const m2 = bad.find((c) => c.name === "Mei");
   assert.equal("title" in m2, false);

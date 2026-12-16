@@ -7,7 +7,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { goalTotal, monthOf } from "../goals.mjs";
+import { goalTotal, monthOf, toUsd } from "../goals.mjs";
 
 const MONTHLY = { id: "living", kind: "monthly", target_usd: 500 };
 const ONE_TIME = { id: "dev_costs", kind: "one_time", target_usd: 200 };
@@ -53,4 +53,19 @@ test("the manual nudge is added in every month", () => {
   assert.equal(goalTotal(MONTHLY, RECORDS, { manualUsd, nowMs: at("2026-10-15T12:00:00Z") }), 7.5);
   assert.equal(goalTotal(MONTHLY, RECORDS, { manualUsd, nowMs: at("2026-11-15T12:00:00Z") }), 4.5);
   assert.equal(goalTotal(MONTHLY, [], { manualUsd: { living: "x" }, nowMs: 0 }), 0);
+});
+
+// Security audit 2026-12-15, X-8477021f55: a currency missing from the FX
+// table used to count at par, so 26,000 VND read as $26,000.
+test("a currency the FX table lacks counts as 0 and is reported", () => {
+  const fx = { rates: { JPY: 150, CNY: 7.2 } };
+  const unknown = new Set();
+  assert.equal(toUsd(26000, "VND", fx, unknown), 0);
+  assert.equal(toUsd(5, "twd", fx, unknown), 0);
+  assert.deepEqual([...unknown], ["VND", "TWD"]);
+  assert.equal(toUsd(1500, "jpy", fx, unknown), 10);
+  assert.equal(toUsd(5, "USD", fx, unknown), 5);
+  assert.equal(toUsd(5, "", fx), 5);
+  assert.equal(toUsd(5, "EUR", { rates: { EUR: 0 } }), 0);
+  assert.equal(unknown.size, 2);
 });

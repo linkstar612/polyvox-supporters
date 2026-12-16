@@ -21,6 +21,19 @@ import { monthOf } from "./goals.mjs";
 const NAME_FIELD = "displayname";
 const fieldKey = (key) => (key ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
+/** Control characters and the bidi overrides, isolates and marks, which can
+ *  break the wall's layout or make the names beside one read differently. */
+const UNSAFE_NAME = /[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
+
+/** A donor's display name as the wall may show it: the rule the ledger keeps
+ *  (ledger-append.mjs), trimmed and at most 48 characters, with control and
+ *  bidi characters removed first. Cut by code point, so an emoji is never
+ *  split in half. */
+export function displayName(raw) {
+  const clean = String(raw ?? "").replace(UNSAFE_NAME, "").trim();
+  return Array.from(clean).slice(0, 48).join("").trim();
+}
+
 /** Currencies with no minor unit: the amount is already whole. Dividing these
  *  by 100 would report a ¥5000 donation as ¥50. */
 const ZERO_DECIMAL = new Set([
@@ -98,17 +111,24 @@ const invoicePi = (inv) =>
  *  A payment recorded before this rail was switched on would otherwise be
  *  counted a second time the moment it was.
  *
+ *  `reversed` holds the PaymentIntents `stripeReversals` found refunded in
+ *  full or disputed. A session paid through one is left out and returned in
+ *  `reversed` instead, for the run log: Stripe keeps a session's
+ *  `payment_status` at "paid" after the money went back.
+ *
  *  Returns the records and `bySubscription`, the record of each subscription
  *  signup keyed by subscription id, which is what a renewal is attributed by.
- *  A signup skipped through `skipPi` still lands in the map: its renewals are
- *  new money the hand entry never covered. */
+ *  A signup skipped through `skipPi` or `reversed` still lands in the map:
+ *  its renewals are new money of their own. */
 export async function stripeSessions(key, {
   skipPi = new Set(),
+  reversed = new Set(),
   linkToGoal = {},
   defaultGoal,
   fetchImpl = fetch,
 } = {}) {
   const entries = [];
+  const reversedEntries = [];
   const bySubscription = new Map();
   const sessions = await listAll(key, "checkout/sessions", { status: "complete" }, fetchImpl);
   for (const s of sessions) {
@@ -125,7 +145,7 @@ export async function stripeSessions(key, {
       goal: linkToGoal[s.payment_link] ?? defaultGoal,
       // An absent field, an empty field, or a link carrying no field at all
       // all mean the same thing: counts toward the goal, not named.
-      name: (named?.text?.value ?? "").trim(),
+      name: displayName(named?.text?.value),
       link: "",
       recurring: s.mode === "subscription",
       // R-OCS.10: the donation code the app put on the link. Stripe hands it
@@ -140,9 +160,14 @@ export async function stripeSessions(key, {
     const sub = typeof s.subscription === "string" ? s.subscription : (s.subscription?.id ?? "");
     if (s.mode === "subscription" && sub) bySubscription.set(sub, { ...record, created: s.created });
     if (s.payment_intent && skipPi.has(s.payment_intent)) continue;
+    const pi = typeof s.payment_intent === "string" ? s.payment_intent : (s.payment_intent?.id ?? "");
+    if (pi && reversed.has(pi)) {
+      reversedEntries.push(record);
+      continue;
+    }
     entries.push(record);
   }
-  return { entries, bySubscription };
+  return { entries, bySubscription, reversed: reversedEntries };
 }
 
 /** Every paid subscription renewal, as ledger-shaped records.
@@ -154,9 +179,10 @@ export async function stripeSessions(key, {
  *  on the same card and adds that month to it. A renewal whose subscription no
  *  session created is skipped, never guessed: it is returned in `skipped` for
  *  the run log. Invoices are listed from the oldest signup on, since nothing
- *  earlier can be a renewal of one. */
+ *  earlier can be a renewal of one. `reversed` is `stripeReversals`. */
 export async function stripeRenewals(key, bySubscription, {
   skipPi = new Set(),
+  reversed = new Set(),
   fetchImpl = fetch,
 } = {}) {
   if (!bySubscription.size) return { entries: [], skipped: 0 };
@@ -173,6 +199,10 @@ export async function stripeRenewals(key, bySubscription, {
     if (inv.billing_reason !== "subscription_cycle") continue;
     const pi = invoicePi(inv);
     if (pi && skipPi.has(pi)) continue;
+    // A refunded or disputed renewal, found by its PaymentIntent where the
+    // API version keeps one on the invoice, or by the invoice its charge
+    // names.
+    if ((pi && reversed.has(pi)) || reversed.has(inv.id)) continue;
     const signup = bySubscription.get(invoiceSubscription(inv));
     if (!signup) {
       skipped += 1;
@@ -195,4 +225,37 @@ export async function stripeRenewals(key, bySubscription, {
     });
   }
   return { entries, skipped };
+}
+
+/** Dispute states in which the donor's money stayed with the account. */
+const DISPUTE_KEPT = new Set(["won", "warning_closed"]);
+
+/** The PaymentIntents (and, where a charge still names one, the invoices)
+ *  whose money went back: a charge refunded in full, or a dispute that was
+ *  lost or is still open. A partial refund is not reversed; the owner corrects
+ *  it by hand.
+ *
+ *  Reading charges and disputes needs `Charges: read` and `Disputes: read`
+ *  on the restricted key. A key without them still runs: that list is skipped
+ *  with a line in `warnings`, and its payments count as they did before. */
+export async function stripeReversals(key, { fetchImpl = fetch } = {}) {
+  const reversed = new Set();
+  const warnings = [];
+  const add = (obj) => {
+    const pi = typeof obj?.payment_intent === "string" ? obj.payment_intent : (obj?.payment_intent?.id ?? "");
+    if (pi) reversed.add(pi);
+    const inv = typeof obj?.invoice === "string" ? obj.invoice : (obj?.invoice?.id ?? "");
+    if (inv) reversed.add(inv);
+  };
+  try {
+    for (const c of await listAll(key, "charges", {}, fetchImpl)) if (c?.refunded === true) add(c);
+  } catch (e) {
+    warnings.push(`refunds not checked (${e.message.split(":")[0]}); grant the key Charges: read`);
+  }
+  try {
+    for (const d of await listAll(key, "disputes", {}, fetchImpl)) if (!DISPUTE_KEPT.has(d?.status)) add(d);
+  } catch (e) {
+    warnings.push(`disputes not checked (${e.message.split(":")[0]}); grant the key Disputes: read`);
+  }
+  return { reversed, warnings };
 }

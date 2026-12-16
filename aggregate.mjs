@@ -3,7 +3,9 @@
 // Runs in GitHub Actions (see .github/workflows/aggregate.yml) on a cron, on
 // manual dispatch, and immediately after the Ko-fi doorman appends to the
 // ledger. Needs one secret: STRIPE_RESTRICTED_KEY — a READ-ONLY restricted key
-// (Checkout Sessions: read, Invoices: read). Never commit it.
+// (Checkout Sessions: read, Invoices: read). Never commit it. Charges: read and
+// Disputes: read are optional and let a run leave out refunded or disputed
+// payments (stripe.mjs stripeReversals).
 //
 // Four sources, two outputs:
 //
@@ -49,15 +51,19 @@ import {
   cardCodes,
 } from "./cards.mjs";
 import { CARD_PRESETS } from "./card-edit.mjs";
-import { applyFounderNumbers, assignFounders, founderBlock } from "./founders.mjs";
+import { bindCardOwners } from "./card-owners.mjs";
+import { applyFounderNumbers, assignFounders, founderBlock, heldNumbers } from "./founders.mjs";
 
 const FOUNDERS_ASSIGNED_COMMENT =
   "Every Founder number ever given (R-OXB.3), append-only. aggregate.mjs reads it, adds the next numbers for new Founders and writes it back; a run never renumbers or removes anybody. `key` is the case-folded wall name, or anon:<digest> for a Founder pack bought with no name. `kind` is gift (gave before launch), founder or founder_plus. Editing an entry by hand is how the owner corrects one (a refund, a merge).";
 
+const CARD_OWNERS_COMMENT =
+  "Which donation code owns each supporter card (security audit 2026-12-15). `owners` maps the case-folded card name to the SHA-256 of the first donation code ever paid under that name; aggregate.mjs adds new names in payment order and never changes one already here. Only an owning code edits the card (manifest.card_codes) and unlocks its trophies; another code paying under the name still adds to the card's total. `approved` is edited by hand only: add a name with a list of code hashes to let a supporter's second install own the card too.";
+
 const BANDS_EARNED_COMMENT =
   "The highest band each supporter has reached, keyed by the case-folded card name, at the thresholds in force when they reached it (R-OJJ.10). aggregate.mjs reads it, shows the higher of this and today's band, and writes it back; an entry is never removed by a run, so a later rise in overrides.json -> bands never lowers anybody already on a band. Editing an entry by hand is how the owner corrects one (a refund, a merge).";
-import { goalTotal } from "./goals.mjs";
-import { stripeRenewals, stripeSessions } from "./stripe.mjs";
+import { goalTotal, toUsd } from "./goals.mjs";
+import { stripeRenewals, stripeReversals, stripeSessions } from "./stripe.mjs";
 import { partitionTesters } from "./wall.mjs";
 
 /// The license mint that holds the tester wall. Its hostname is compiled into
@@ -94,20 +100,6 @@ const read = async (path, fallback) => {
     return fallback;
   }
 };
-
-// --- shared -----------------------------------------------------------------
-
-/** Ledger amounts are recorded in the currency actually charged, so they need
- *  the manifest's own USD-base FX snapshot to be comparable. `fx.rates[CUR]`
- *  is USD→CUR, so the inverse converts back. An unknown currency counts at par
- *  rather than being dropped — a goal that silently loses money is worse than
- *  one that is a few percent optimistic. */
-function toUsd(amount, currency, fx) {
-  const code = (currency || "USD").toUpperCase();
-  if (code === "USD") return amount;
-  const rate = fx?.rates?.[code];
-  return typeof rate === "number" && rate > 0 ? amount / rate : amount;
-}
 
 // --- main -------------------------------------------------------------------
 
@@ -166,23 +158,34 @@ const skipPi = new Set(
 
 // Renewals of a "Fund monthly" subscription are invoices, attributed to the
 // goal and the donor of the Checkout Session that started the subscription.
+// A payment refunded in full or disputed is left out (stripe.mjs), and listed
+// so a Founder number it earned can be corrected by hand below.
 let stripeRecords = [];
+let stripeReversed = [];
 if (key) {
-  const { entries, bySubscription } = await stripeSessions(key, {
+  const { reversed, warnings } = await stripeReversals(key);
+  for (const w of warnings) console.warn(`Stripe: ${w}.`);
+  const sessions = await stripeSessions(key, {
     skipPi,
+    reversed,
     linkToGoal: LINK_TO_GOAL,
     defaultGoal: DEFAULT_GOAL,
   });
-  const renewals = await stripeRenewals(key, bySubscription, { skipPi });
+  const { entries, bySubscription } = sessions;
+  stripeReversed = sessions.reversed;
+  const renewals = await stripeRenewals(key, bySubscription, { skipPi, reversed });
   stripeRecords = [...entries, ...renewals.entries];
   console.log(
     `Stripe: ${entries.length} session(s), ${renewals.entries.length} renewal(s)` +
       (renewals.skipped
         ? `; ${renewals.skipped} renewal(s) skipped, their subscription has no known Checkout Session`
-        : ""),
+        : "") +
+      (stripeReversed.length ? `; ${stripeReversed.length} refunded or disputed session(s) left out` : ""),
   );
 }
 
+// A currency the FX table lacks counts as 0 and is named below (goals.mjs).
+const unknownCurrencies = new Set();
 // Both rails now speak amount+currency; the USD conversion happens once, here.
 // The first-of-the-month trophy is marked on the records themselves, after the
 // aliases, so it rides into the wall and the unlocks with everything else.
@@ -197,7 +200,7 @@ const { records, untimed } = markFirstOfMonth(
         ...afdianEntries,
       ].map((e) => ({
         ...e,
-        usd: toUsd(Number(e.amount ?? 0), e.currency, fx),
+        usd: toUsd(Number(e.amount ?? 0), e.currency, fx, unknownCurrencies),
         // A Founder pack recorded by hand carries goal founder or
         // founder_plus, which is a marker, not a manifest goal: kept as
         // `founder_goal` for founders.mjs, while the money counts toward
@@ -222,6 +225,31 @@ const afdianFirsts = new Set(
     .map((r) => `afdian-sponsor:${r.afdian_user_id}`),
 );
 afdianWall = afdianWall.map((s) => (afdianFirsts.has(s.id) ? { ...s, first_of_month: true } : s));
+if (unknownCurrencies.size) {
+  console.warn(
+    `No FX rate for ${[...unknownCurrencies].sort().join(", ")}: those payments count as $0 until manifest.json -> fx.rates lists them.`,
+  );
+}
+
+// Who owns each card: the first donation code paid under its name, kept in
+// card-owners.json (card-owners.mjs). The name on a payment is free text, so
+// only the binding decides who edits a card, whose trophies a code unlocks and
+// whose Founder number a payment can take.
+const cardOwnersFile = await read("card-owners.json", { owners: {}, approved: {} });
+const cardOwners = bindCardOwners(records, cardOwnersFile);
+await writeFile(
+  "card-owners.json",
+  `${JSON.stringify(
+    {
+      _comment: CARD_OWNERS_COMMENT,
+      owners: cardOwners.owners,
+      approved: cardOwners.approved,
+    },
+    null,
+    2,
+  )}\n`,
+);
+console.log(`Card owners: ${Object.keys(cardOwners.owners).length} bound, ${cardOwners.added.length} new this run`);
 console.log(
   `First of the month: ${records.filter((r) => r.first_of_month).length} payment(s) earned it` +
     (untimed.length ? `; scored on the 1st only (a payment has no time): ${untimed.join(", ")}` : ""),
@@ -353,7 +381,7 @@ await writeFile(
 // A donation that carried the app's code unlocks its trophies for that
 // install. Only the hash of the code is published: the file names nobody, and
 // the app recognizes its own row by hashing the code it already holds.
-manifest.unlocks = buildUnlocks(records, manifest.supporters);
+manifest.unlocks = buildUnlocks(records, manifest.supporters, cardOwners);
 
 // A hand-listed tester with no donation has no supporter card to wear the
 // trophy on, so they get a tester row instead. Written only when there is
@@ -380,6 +408,7 @@ const founderRun = assignFounders(wallRecords, {
   assigned: assignedFile.assigned ?? [],
   settings: founderSettingsRaw,
   append: Boolean(key),
+  owners: cardOwners,
 });
 if (!key) console.warn("STRIPE_RESTRICTED_KEY not set. No new Founder numbers this run; existing ones kept.");
 manifest.founders = founderBlock(founderSettingsRaw, founderRun.assigned);
@@ -404,12 +433,19 @@ console.log(
       ? `; launch-month gift(s) with no day, not numbered until one is recorded: ${founderRun.undated.join(", ")}`
       : ""),
 );
+for (const id of founderRun.collisions) {
+  console.warn(`FOUNDER NAME COLLISION ${id}: a sale under a name that already holds a number or is owned by another code. Review founders-assigned.json.`);
+}
+for (const { id, no } of heldNumbers(stripeReversed, founderRun.assigned, { owners: cardOwners })) {
+  console.warn(`FOUNDER REVERSED ${id}: refunded or disputed, and its name holds No. ${no}. Correct founders-assigned.json by hand.`);
+}
 
 // R-OJJ.11: supporters' own card edits, last, so a new display name changes
 // what a card reads and nothing keyed on its name. `card_codes` lists the code
-// hashes that name exactly one card, which is what the doorman's POST /card
-// checks before it accepts an edit; it says nothing about which card.
-const owners = cardCodes(records);
+// hashes that own exactly one card (card-owners.json), which is what the
+// doorman's POST /card checks before it accepts an edit; it says nothing about
+// which card.
+const owners = cardCodes(cardOwners);
 manifest.card_codes = [...owners.keys()].sort();
 manifest.card_presets = CARD_PRESETS;
 const cardEdits = await read("card-edits.json", { edits: {} });

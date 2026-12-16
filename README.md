@@ -148,9 +148,26 @@ What it writes. `card-edits.json`, through the contents API with the doorman's
 uses), holding only the chosen fields and a time. That push runs the
 aggregator, which puts the edit onto the card the code names
 (`applyCardEdits` in `cards.mjs`, every field checked again with
-`card-edit.mjs`). A code names a card when exactly one named payment carried
-it; the hashes that do are published as `manifest.card_codes`, and the preset
-lists as `manifest.card_presets`. One edit per code every 10 minutes.
+`card-edit.mjs`). A code names the card it owns; the hashes that do are
+published as `manifest.card_codes`, and the preset lists as
+`manifest.card_presets`. One edit per code every 10 minutes.
+
+Who owns a card (security audit 2026-12-15). The name on a payment is free
+text, so it proves nothing about who paid. The first donation code ever paid
+under a card's name owns that card, and `card-owners.json` keeps it: `owners`
+maps the case-folded name to the SHA-256 of that code, the aggregator adds new
+names in payment order and never changes one already there. Another code that
+later pays under an owned name still adds its money to the card, but it
+cannot edit the card, does not unlock its trophies and does not take its
+Founder number. A code that owns two cards edits neither. To let a supporter's
+second install own the card too, add the hash of its code under `approved`:
+
+```json
+"approved": { "mei": ["<sha256 of PV-XXXXXX>"] }
+```
+
+(`node -e "console.log(require('crypto').createHash('sha256').update('PV-XXXXXX').digest('hex'))"`).
+To hand a card to a different code, edit its `owners` entry.
 
 To revert a card, add its name (as paid or as edited) or its key to
 `overrides.json` -> `card_edit_reverts`. The supporter can clear their own
@@ -185,7 +202,12 @@ only, since every word is still the catalog's.
    `stripe.mjs` only ever lists Checkout Sessions and paid invoices, and reads
    `payment_intent` as the plain string id the list
    response already carries, and it never expands or retrieves the intent, so
-   granting that permission would widen the key for nothing. Copy the
+   granting that permission would widen the key for nothing. Also grant
+   **read** on *Charges* and *Disputes*: a Checkout Session stays "paid"
+   after a refund or a chargeback, so `stripeReversals` lists the charges
+   refunded in full and the disputes lost or still open, and the aggregator
+   leaves those payments out of the goals and the wall. A key without them
+   still runs, with a warning, and counts those payments as before. Copy the
    `rk_live_…`. Never use your `sk_live_` secret key here.
 2. Add it here as a secret in **Settings → Secrets and variables → Actions → New
    repository secret**, named `STRIPE_RESTRICTED_KEY`. Never commit the key.
@@ -311,8 +333,10 @@ the name as the rail delivered it, valued by the name the card wears.
 
 Both sides are case-folded. The aliased records fold onto the existing card
 (one card, both rails, `two_rails` earned), and a donation code they carried
-unlocks that card's trophies for the install that made it. Removing the
-alias splits the cards again on the next run.
+unlocks that card's trophies for the install that made it when that code owns
+the card (`card-owners.json`): if the card already had another code, add this
+one under `approved`. Removing the alias splits the cards again on the next
+run.
 
 ### A Stripe payment with the name left blank
 
@@ -432,6 +456,9 @@ This is the entry it writes
 
 Refresh `fx.cny_per_usd` and `fx.as_of` in `overrides.json` when the rate has
 drifted enough to matter. It applies to the Afdian rail as well.
+
+A currency that `manifest.json` → `fx.rates` does not list counts as $0, and
+the run log names it (`No FX rate for …`). Add its rate there to count it.
 
 ## Afdian (爱发电)
 

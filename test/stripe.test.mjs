@@ -11,7 +11,13 @@ import { test } from "node:test";
 
 import { buildWall } from "../cards.mjs";
 import { goalTotal } from "../goals.mjs";
-import { invoiceSubscription, stripeRenewals, stripeSessions } from "../stripe.mjs";
+import {
+  displayName,
+  invoiceSubscription,
+  stripeRenewals,
+  stripeReversals,
+  stripeSessions,
+} from "../stripe.mjs";
 
 const sec = (iso) => Math.floor(Date.parse(iso) / 1000);
 
@@ -206,4 +212,56 @@ test("a zero-decimal renewal is not divided by 100", async () => {
   const { renewals } = await run({ sessions: [yen], invoices });
   assert.equal(renewals.entries[0].amount, 800);
   assert.equal(renewals.entries[0].currency, "JPY");
+});
+
+// Security audit 2026-12-15, F-d600cedbbb: the Stripe name follows the
+// ledger's rule.
+test("a Stripe display name loses control and bidi characters and stops at 48", async () => {
+  const BIDI = String.fromCharCode(0x202e, 0x2067, 0x200f, 0x061c);
+  const long = `  Mia${BIDI}\u0007\n${"x".repeat(60)}  `;
+  const named = { ...oneOff, custom_fields: [{ key: "displayname", text: { value: long } }] };
+  const { entries } = await run({ sessions: [named] });
+  assert.equal(entries[0].name, `Mia${"x".repeat(45)}`);
+  assert.equal(displayName(`${"\u{1F600}".repeat(50)}`), "\u{1F600}".repeat(48));
+  assert.equal(displayName("   "), "");
+  assert.equal(displayName(undefined), "");
+});
+
+// Security audit 2026-12-15, F-fb8a982476: Stripe keeps a session "paid" after
+// a refund or a chargeback, so the charges and disputes decide.
+test("a session or renewal refunded in full or disputed is left out and reported", async () => {
+  const charges = [
+    { id: "ch_1", payment_intent: "pi_oneoff", refunded: true },
+    { id: "ch_2", payment_intent: "pi_partial", refunded: false, amount_refunded: 100 },
+    { id: "ch_3", payment_intent: "pi_inv", invoice: "in_oct", refunded: true },
+  ];
+  const disputes = [
+    { id: "dp_1", payment_intent: "pi_lost", status: "lost" },
+    { id: "dp_2", payment_intent: "pi_won", status: "won" },
+    { id: "dp_3", payment_intent: "pi_open", status: "needs_response" },
+  ];
+  const fetchImpl = fakeStripe({ sessions: [signup, oneOff], invoices: INVOICES });
+  const lists = { charges, disputes };
+  const impl = async (url) => {
+    const path = new URL(url).pathname.replace("/v1/", "");
+    if (lists[path]) return { ok: true, json: async () => ({ data: lists[path], has_more: false }) };
+    return fetchImpl(url);
+  };
+  const { reversed, warnings } = await stripeReversals("rk_test", { fetchImpl: impl });
+  assert.deepEqual(warnings, []);
+  assert.deepEqual([...reversed].sort(), ["in_oct", "pi_inv", "pi_lost", "pi_oneoff", "pi_open"]);
+
+  const s = await stripeSessions("rk_test", { ...OPTS, reversed, fetchImpl: impl });
+  assert.deepEqual(s.entries.map((e) => e.id), ["stripe:cs_signup"]);
+  assert.deepEqual(s.reversed.map((e) => e.id), ["stripe:cs_oneoff"]);
+  const r = await stripeRenewals("rk_test", s.bySubscription, { reversed, fetchImpl: impl });
+  assert.deepEqual(r.entries.map((e) => e.id), ["stripe-inv:in_sep"]);
+});
+
+test("a key that cannot read charges or disputes still runs, with a warning", async () => {
+  const { reversed, warnings } = await stripeReversals("rk_test", { fetchImpl: fakeStripe() });
+  assert.equal(reversed.size, 0);
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[0], /Charges: read/);
+  assert.match(warnings[1], /Disputes: read/);
 });

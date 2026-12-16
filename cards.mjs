@@ -456,25 +456,37 @@ export function linkByCode(records) {
   });
 }
 
+/// Whether the code with this hash owns the card with this name: it is the
+/// card's first code (`binding.owners`) or one the owner approved by hand
+/// (`binding.approved`). `binding` is card-owners.mjs `bindCardOwners`.
+///
+/// The name on a payment is free text, so it proves nothing about who paid.
+/// Somebody who pays under another supporter's name with their own code still
+/// adds money to that card, and owns nothing on it.
+export function codeOwns(binding, name, hash) {
+  const key = fold(name);
+  if (!key || !hash) return false;
+  const owners = binding?.owners ?? {};
+  if (Object.hasOwn(owners, key) && owners[key] === hash) return true;
+  const approved = binding?.approved ?? {};
+  return Object.hasOwn(approved, key) && Array.isArray(approved[key]) && approved[key].includes(hash);
+}
+
 /// Which card each donation code names, keyed by the code's hash (R-OJJ.11).
 ///
-/// The same rule as `linkByCode`: a code carried by a named payment names that
-/// card, and a code that has carried two different names names none. Run on
-/// the records after `linkByCode`. The keys are published as
-/// `manifest.card_codes`, which tells the doorman a code may edit a card and
-/// says nothing about which: the names stay in this function.
-export function cardCodes(records) {
+/// A code names the card it owns (`codeOwns`), and a code that owns two cards
+/// names none, since an edit would not know which one it meant. The keys are
+/// published as `manifest.card_codes`, which tells the doorman a code may edit
+/// a card and says nothing about which: the names stay in this function.
+export function cardCodes(binding) {
   const names = new Map();
-  for (const r of records ?? []) {
-    const name = String(r?.name ?? "").trim();
-    const code = name ? codeFrom(r) : "";
-    if (!code) continue;
-    const set = names.get(code) ?? new Set();
-    set.add(fold(name));
-    names.set(code, set);
+  const add = (hash, name) => names.set(hash, (names.get(hash) ?? new Set()).add(name));
+  for (const [name, hash] of Object.entries(binding?.owners ?? {})) add(hash, name);
+  for (const [name, list] of Object.entries(binding?.approved ?? {})) {
+    for (const hash of Array.isArray(list) ? list : []) add(hash, name);
   }
   const out = new Map();
-  for (const [code, set] of names) if (set.size === 1) out.set(hashCode(code), [...set][0]);
+  for (const [hash, set] of names) if (set.size === 1) out.set(hash, [...set][0]);
   return out;
 }
 
@@ -542,7 +554,11 @@ export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts 
 /// two rails sees `two_rails` in the app without having to find their card. A
 /// coded payment that opened a month unlocks `first_of_month` even when it was
 /// anonymous and so has no card to wear it on.
-export function buildUnlocks(records, wall = []) {
+///
+/// "Its own card" is a card the code owns (`codeOwns` on `binding`), not any
+/// card whose name the payment carried: a payment under somebody else's name
+/// unlocks nothing of theirs.
+export function buildUnlocks(records, wall = [], binding = {}) {
   const byName = new Map((wall ?? []).map((s) => [fold(s?.name), s]));
   const out = {};
   for (const r of records ?? []) {
@@ -551,7 +567,8 @@ export function buildUnlocks(records, wall = []) {
     const key = hashCode(code);
     const ids = new Set(out[key] ?? ["first_light"]);
     if (r.first_of_month === true) ids.add("first_of_month");
-    for (const b of byName.get(fold(r.name))?.badges ?? []) ids.add(b);
+    const own = codeOwns(binding, r.name, key) ? byName.get(fold(r.name)) : null;
+    for (const b of own?.badges ?? []) ids.add(b);
     out[key] = [...ids].sort((a, b) => (BADGE_RANK.get(a) ?? 99) - (BADGE_RANK.get(b) ?? 99));
   }
   return out;

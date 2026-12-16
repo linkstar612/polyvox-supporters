@@ -14,7 +14,9 @@ import {
   founderBlock,
   founderKey,
   giftOrder,
+  heldNumbers,
 } from "../founders.mjs";
+import { bindCardOwners } from "../card-owners.mjs";
 
 const SETTINGS = {
   cap: 500,
@@ -262,4 +264,65 @@ test("a WeChat or Alipay bill line sorts by the minute in its id, against Stripe
     assigned.map((a) => [a.no, a.key]),
     [[1, "early bill"], [2, "mid stripe"], [3, "untimed kofi"], [4, "late stripe"], [5, "last bill"]],
   );
+});
+
+// Security audit 2026-12-15, F-8b917e68b9: a payer chooses the name, so a
+// name alone must not decide whose number a sale takes.
+test("a sale under another supporter's name with another code never takes or blocks that name's number", () => {
+  const sale = (id, name, at, code) => ({
+    id,
+    platform: "stripe",
+    month: at.slice(0, 7),
+    at,
+    amount: 10,
+    usd: 10,
+    currency: "USD",
+    goal: "living",
+    name,
+    payment_link: "plink_founder",
+    client_reference_id: code,
+  });
+  const records = [
+    // Ava gave after launch with her code, so her card is hers.
+    gift("kofi:ava", "Ava", "2026-12", { at: "2026-12-16T08:00:00Z", note: "PV-AVAAVA" }),
+    // Mal buys a pack first, typing Ava's name, with his own code.
+    sale("stripe:cs_mal", "ava", "2026-12-17T08:00:00Z", "PV-MALMAL"),
+    // Ava buys hers the next day.
+    sale("stripe:cs_ava", "Ava", "2026-12-18T08:00:00Z", "PV-AVAAVA"),
+  ];
+  const owners = bindCardOwners(records);
+  const run = assignFounders(records, { settings: SETTINGS, owners });
+  const malKey = founderKey(records[1], { purchase: true, owners });
+  assert.match(malKey, /^anon:[0-9a-f]{16}$/);
+  assert.deepEqual(numbers(run.assigned), { [malKey]: 1, ava: 2 });
+  assert.deepEqual(run.collisions, ["stripe:cs_mal"]);
+  // Ava's card wears her own number, not Mal's.
+  const wall = applyFounderNumbers([{ name: "Ava" }], run.assigned);
+  assert.equal(wall[0].founder_no, 2);
+
+  // Without the binding the name alone decided, which is the bug.
+  const before = assignFounders(records, { settings: SETTINGS });
+  assert.deepEqual(numbers(before.assigned), { ava: 1 });
+});
+
+test("a sale under a name that already holds a number is reported, not dropped silently", () => {
+  const records = [
+    gift("kofi:1", "Una", "2026-10"),
+    gift("booth:1", "Una", "2026-12", { platform: "booth", goal: "founder", at: "2026-12-16T12:00:00Z" }),
+  ];
+  const run = assignFounders(records, { settings: SETTINGS, owners: bindCardOwners(records) });
+  assert.deepEqual(numbers(run.assigned), { una: 1 });
+  assert.deepEqual(run.collisions, ["booth:1"]);
+});
+
+test("a refunded payment names the Founder number its key holds", () => {
+  const assigned = [
+    { no: 1, key: "una", month: "2026-10", rail: "kofi", kind: "gift" },
+    { no: 2, key: founderKey({ id: "stripe:cs_x" }, { purchase: true }), month: "2026-12", rail: "stripe", kind: "founder" },
+  ];
+  const held = heldNumbers(
+    [{ id: "stripe:cs_u", name: "UNA" }, { id: "stripe:cs_x", name: "" }, { id: "stripe:cs_z", name: "Zed" }],
+    assigned,
+  );
+  assert.deepEqual(held, [{ id: "stripe:cs_u", no: 1 }, { id: "stripe:cs_x", no: 2 }]);
 });

@@ -32,6 +32,7 @@ import {
   applyCardEdits,
   cardCodes,
 } from "../cards.mjs";
+import { bindCardOwners } from "../card-owners.mjs";
 
 const rec = (over) => ({
   name: "",
@@ -191,10 +192,8 @@ test("a coded donation unlocks its own card's trophies, keyed by hash", () => {
       rec({ name: "Wen", platform: "wechat", month: "2026-09" }),
     ],
   );
-  const unlocks = buildUnlocks(
-    [rec({ name: "Wen", platform: "kofi", month: "2026-08", note: "PV-A2B3C4" })],
-    wall,
-  );
+  const paid = [rec({ name: "Wen", platform: "kofi", month: "2026-08", note: "PV-A2B3C4" })];
+  const unlocks = buildUnlocks(paid, wall, bindCardOwners(paid));
   const key = hashCode("PV-A2B3C4");
   assert.deepEqual(Object.keys(unlocks), [key]);
   assert.deepEqual(unlocks[key], ["first_light", "two_rails"]);
@@ -234,7 +233,7 @@ test("an alias folds a live-rail name onto the card it belongs to", () => {
   assert.equal(wall.length, 1);
   assert.deepEqual(wall[0].rails, ["stripe", "wechat"]);
   // The code rode the aliased record, so the hash wears the merged card's trophies.
-  const unlocks = buildUnlocks(records, wall);
+  const unlocks = buildUnlocks(records, wall, bindCardOwners(records));
   assert.deepEqual(unlocks[hashCode("PV-A2B3C4")], ["prealpha", "first_light", "two_rails"]);
 });
 
@@ -318,7 +317,7 @@ test("an anonymous first leaves the month unclaimed, but its code unlocks it", (
   const wall = buildWall(records);
   // Not passed down to the second donor.
   assert.equal(badgesOf(wall, "Wen").includes("first_of_month"), false);
-  assert.deepEqual(buildUnlocks(records, wall)[hashCode("PV-A2B3C4")], [
+  assert.deepEqual(buildUnlocks(records, wall, bindCardOwners(records))[hashCode("PV-A2B3C4")], [
     "first_light",
     "first_of_month",
   ]);
@@ -579,14 +578,14 @@ test("card_codes names only codes carried by exactly one card", () => {
     rec({ name: "Two", note: "PV-CCCCCC" }),
     rec({ name: "Names", note: "PV-CCCCCC" }),
   ];
-  const owners = cardCodes(records);
+  const owners = cardCodes(bindCardOwners(records));
   assert.deepEqual([...owners.entries()], [[hashCode("PV-AAAAAA"), "mei"]]);
 });
 
 test("an edit merges onto its card, checked again, and the owner can revert it", () => {
   const records = [rec({ name: "Mei", note: "PV-AAAAAA", usd: 30 }), rec({ name: "Bo", usd: 5 })];
   const wall = buildWall(records);
-  const owners = cardCodes(records);
+  const owners = cardCodes(bindCardOwners(records));
   const key = hashCode("PV-AAAAAA");
   const edits = {
     [key]: {
@@ -621,7 +620,7 @@ test("an edit cannot take another card's name", () => {
   const wall = buildWall(records);
   const out = applyCardEdits(wall, {
     edits: { [hashCode("PV-AAAAAA")]: { name: "bo", accent: "rose" } },
-    owners: cardCodes(records),
+    owners: cardCodes(bindCardOwners(records)),
   });
   const names = out.map((c) => c.name).sort();
   assert.deepEqual(names, ["Bo", "Mei"]);
