@@ -72,7 +72,7 @@
     },
     {
       "platform": "paypal",
-      "url": "https://www.paypal.com/donate/?business=terry61295%40yahoo.com&currency_code=USD",
+      "url": "https://www.paypal.com/donate/?hosted_button_id=4CLZHBFYSSBD6",
       "regions_boost": [
         "*"
       ],
