@@ -232,10 +232,14 @@ export function founderBlock(raw, assigned = []) {
  *  the card's name before any card edit renames it, so call this before
  *  `applyCardEdits`. Order is left alone: the app sorts Founders first. */
 export function applyFounderNumbers(cards, assigned = []) {
-  const byKey = new Map((assigned ?? []).map((a) => [a.key, a.no]));
+  const byKey = new Map((assigned ?? []).map((a) => [a.key, a]));
   return (cards ?? []).map((c) => {
-    const no = byKey.get(fold(c?.name));
-    return no ? { ...c, founder_no: no } : c;
+    const a = byKey.get(fold(c?.name));
+    if (!a?.no) return c;
+    // R-PIY.5 (D1315): the founders wall in the Polyvox world shows Founder+
+    // buyers only, so each numbered card also says which kind earned the
+    // number: gift (gave before launch), founder or founder_plus.
+    return a.kind ? { ...c, founder_no: a.no, founder_kind: a.kind } : { ...c, founder_no: a.no };
   });
 }
 

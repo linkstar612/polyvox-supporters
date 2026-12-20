@@ -242,6 +242,19 @@ test("founder_no lands on the matching card and the wall order is untouched", ()
   assert.ok(!("founder_no" in wall[0]), "input is not mutated");
 });
 
+test("each numbered card says which kind earned it, so the world wall can show Founder+ only (R-PIY.5)", () => {
+  const wall = [{ name: "Bea" }, { name: "ann" }, { name: "Cy" }, { name: "Dee" }];
+  const out = applyFounderNumbers(wall, [
+    { no: 1, key: "ann", kind: "gift" },
+    { no: 2, key: "bea", kind: "founder_plus" },
+    { no: 3, key: "cy", kind: "founder" },
+    { no: 4, key: "dee" },
+  ]);
+  assert.deepEqual(out.map((c) => c.founder_kind), ["founder_plus", "gift", "founder", undefined]);
+  assert.deepEqual(out.map((c) => c.founder_no), [2, 1, 3, 4]);
+  assert.ok(!("founder_kind" in out[3]), "an entry with no kind adds no field");
+});
+
 test("a WeChat or Alipay bill line sorts by the minute in its id, against Stripe's clock", () => {
   // Stripe donors arrive first in the input and carry exact UTC times; the
   // bill lines carry only their id's minute (China time, UTC+8). Without that
