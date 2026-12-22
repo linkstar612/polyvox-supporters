@@ -64,12 +64,14 @@
       "custom_min_usd": 1
     },
     {
-      "platform": "Google Pay, Apple Pay",
+      "platform": "stripe",
       "url": "https://buy.stripe.com/14A7sM9Sa3Shf1O2yr1Nu00",
       "regions_boost": [
         "*"
       ],
       "methods": [
+        "Google Pay",
+        "Apple Pay",
         "Cash App Pay",
         "Amazon Pay",
         "Link",

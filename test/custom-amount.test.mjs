@@ -58,17 +58,17 @@ test("donateHealthy is true only on a 200 from /health", async () => {
 });
 
 // A player looked for Google Pay, did not see it, and left without tipping
-// (2026-12-22). App builds up to 2026.12.17 list only links without preset
-// amounts and search their names and methods, so the wallets the tip checkout
-// takes stand there as a row of their own, after the tip link publishCustomAmount
-// must keep finding first.
-test("the wallets the tip checkout takes are a row of their own, after the tip link", async () => {
+// (2026-12-22). App builds up to 2026.12.17 list and search only links without
+// preset amounts, so the tip checkout stands there a second time, named by the
+// wallets it takes. It keeps the platform and the URL: the app repo's release
+// preflight compares those with its bundled list, and a newer build drops the
+// row because it searches the tip link itself.
+test("the tip checkout is listed again for builds that skip links with amounts", async () => {
   const { links } = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
-  const tip = links.findIndex((l) => l.platform === "stripe");
-  assert.ok(links[tip].tiers.length > 0, "the tip link leads with its amounts");
-  const row = links.findIndex((l) => l.platform === "Google Pay, Apple Pay");
-  assert.ok(row > tip, "the wallet row follows it");
-  assert.equal(links[row].url, links[tip].url, "same checkout, so a newer app can drop the row");
-  assert.ok(!links[row].tiers, "a row with amounts would replace the tip card");
-  for (const name of ["Cash App Pay", "Amazon Pay", "Link", "card"]) assert.ok(links[row].methods.includes(name), name);
+  const [tip, again, ...more] = links.filter((l) => l.platform === "stripe");
+  assert.equal(more.length, 0);
+  assert.ok(tip.tiers.length > 0, "the link with the amounts comes first: publishCustomAmount takes the first");
+  assert.ok(!again.tiers, "a second set of amounts would never draw");
+  assert.equal(again.url, tip.url);
+  assert.deepEqual(again.methods, ["Google Pay", "Apple Pay", "Cash App Pay", "Amazon Pay", "Link", "card"]);
 });
