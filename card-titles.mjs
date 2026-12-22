@@ -284,9 +284,19 @@ export function itemOpen(list, id, p) {
   return isUnlocked(item.unlock, p) ? null : `locked:${id}`;
 }
 
-/** A whole card look: `{ plate?, emblem?, stamps?, title? }`. Null when it may
- *  be saved, or the first refusal code (the same codes the app shows). */
+/** A whole card look: `{ background?, motif?, frame?, plate?, emblem?,
+ *  stamps?, title? }`. Null when it may be saved, or the first refusal code
+ *  (the same codes the app shows). `stats` carries no unlock. */
 export function checkLook(cat, forms, look, p) {
+  for (const [f, list] of [
+    ["background", cat.backdrops],
+    ["motif", cat.motifs],
+    ["frame", cat.frames],
+  ]) {
+    if (!look[f]) continue;
+    const e = itemOpen(list, look[f], p);
+    if (e) return e;
+  }
   if (look.plate) {
     const e = itemOpen(cat.plates, look.plate, p);
     if (e) return e;

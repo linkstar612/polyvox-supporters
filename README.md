@@ -194,6 +194,16 @@ earned by tier, founder or badge, keeping the rest of the edit. Play progress
 player's machine and is trusted to the editor's own check for now: cosmetic
 only, since every word is still the catalog's.
 
+Backdrops, motifs, frames and stats (R-OXB.5). `background` takes any of the
+catalog's sixteen backdrops (the first seven are the original presets, colors
+unchanged; `card_presets.backgrounds` is derived from the catalog), `motif` and
+`frame` take a catalog id or nothing, and `stats` is the owner's strip
+(`{ langs: [{code, band}], heard_h, spoken_h, streak }`), shape-checked against
+the catalog's `stats` limits as `invalid_field:stats`; its numbers are the
+owner's app's word. A backdrop, motif or frame with a tier or Founder unlock
+(`founders_night`, `gilt`, `lattice`, the Patron frames) is dropped by the
+aggregator like a plate the card has not earned.
+
 ## One-time setup
 
 1. Make a restricted Stripe key in Dashboard → Developers → API keys → *Create

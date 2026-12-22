@@ -12,7 +12,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
 import { CARD_CATALOG, CARD_FORMS, CARD_GOLDEN } from "../card-catalog.mjs";
-import { cardProgress, checkEdit, lookShape, titleShape } from "../card-edit.mjs";
+import { CARD_BACKGROUNDS, cardProgress, checkEdit, lookShape, statsShape, titleShape } from "../card-edit.mjs";
 import { allRenders, checkLook, checkTitle, fnv64, renderTitle } from "../card-titles.mjs";
 import { bindCardOwners } from "../card-owners.mjs";
 import { applyCardEdits, buildWall, cardCodes, hashCode } from "../cards.mjs";
@@ -180,4 +180,160 @@ test("POST /card refuses an impossible title before any license work", async () 
   } finally {
     globalThis.fetch = real;
   }
+});
+
+// R-OXB.5: backdrops, motifs, frames and the stats strip.
+
+test("the sixteen catalog backdrops are the presets, the first seven unchanged", () => {
+  assert.equal(CARD_BACKGROUNDS.length, 16);
+  assert.deepEqual(
+    CARD_BACKGROUNDS.map((b) => b.id),
+    CARD_CATALOG.backdrops.map((b) => b.id),
+  );
+  assert.deepEqual(CARD_BACKGROUNDS.slice(0, 7), [
+    { id: "midnight", from: "#0f172a", to: "#1e1b4b" },
+    { id: "dusk", from: "#312e81", to: "#9d174d" },
+    { id: "forest", from: "#052e16", to: "#166534" },
+    { id: "ocean", from: "#082f49", to: "#0e7490" },
+    { id: "ember", from: "#431407", to: "#9a3412" },
+    { id: "plum", from: "#2e1065", to: "#6b21a8" },
+    { id: "graphite", from: "#18181b", to: "#3f3f46" },
+  ]);
+  assert.deepEqual(checkEdit({ background: "harbor" }), { edit: { background: "harbor" } });
+  // Play progress (level 15) is the editor's word.
+  assert.deepEqual(checkEdit({ background: "ink" }), { edit: { background: "ink" } });
+  assert.deepEqual(checkEdit({ background: "nebula" }), { error: "invalid_field", field: "background" });
+  const supporter = cardProgress({ tier: "supporter", badges: [] });
+  assert.deepEqual(checkEdit({ background: "lantern_glow" }, { progress: supporter }), {
+    edit: { background: "lantern_glow" },
+  });
+  assert.deepEqual(checkEdit({ background: "founders_night" }, { progress: supporter }), {
+    error: "title_refused",
+    field: "locked:founders_night",
+  });
+  const founder = cardProgress({ tier: "supporter", founder_no: 3 });
+  assert.equal(checkEdit({ background: "founders_night" }, { progress: founder }).error, undefined);
+});
+
+test("a motif and a frame are catalog ids; empty is none", () => {
+  assert.deepEqual(checkEdit({ motif: "waves", frame: "hairline" }), {
+    edit: { motif: "waves", frame: "hairline" },
+  });
+  assert.deepEqual(checkEdit({ motif: "", frame: null }), { edit: {} });
+  for (const [body, field] of [
+    [{ motif: "polka" }, "motif"],
+    [{ motif: "Waves" }, "motif"],
+    [{ motif: 3 }, "motif"],
+    [{ frame: "neon" }, "frame"],
+    [{ frame: ["gilt"] }, "frame"],
+  ]) {
+    assert.deepEqual(checkEdit(body), { error: "invalid_field", field }, JSON.stringify(body));
+  }
+  // Play-progress unlocks (level, totals, quests) are the editor's word.
+  assert.equal(checkEdit({ motif: "scales", frame: "notched" }).error, undefined);
+  assert.equal(checkEdit({ motif: "confetti" }).error, undefined);
+});
+
+test("a tier or Founder motif, frame or emblem the owner has not met is refused", () => {
+  const supporter = cardProgress({ tier: "supporter", badges: [] });
+  const patron = cardProgress({ tier: "patron", badges: [] });
+  const founder = cardProgress({ tier: "supporter", founder_no: 1 });
+  const refused = (body, p) => checkEdit(body, { progress: p });
+  assert.deepEqual(refused({ frame: "gilt" }, supporter), { error: "title_refused", field: "locked:gilt" });
+  assert.deepEqual(refused({ frame: "gilt" }, patron), { error: "title_refused", field: "locked:gilt" });
+  assert.equal(refused({ frame: "gilt" }, founder).error, undefined);
+  assert.deepEqual(refused({ motif: "lattice" }, supporter), { error: "title_refused", field: "locked:lattice" });
+  assert.equal(refused({ motif: "lattice" }, patron).error, undefined);
+  assert.equal(refused({ motif: "rivets" }, supporter).error, undefined);
+  // The moving Platinum and Patron frames keep their patron unlock.
+  for (const f of ["shimmer", "aurora", "lantern"]) {
+    assert.deepEqual(refused({ frame: f }, supporter), { error: "title_refused", field: `locked:${f}` });
+    assert.equal(refused({ frame: f }, patron).error, undefined);
+  }
+  assert.deepEqual(refused({ emblem: "lantern_wave" }, founder), {
+    error: "title_refused",
+    field: "locked:lantern_wave",
+  });
+  // The new emblems all unlock by play progress, the editor's word.
+  for (const e of ["star", "moon", "book", "headphones", "mic", "compass", "quill"]) {
+    assert.equal(refused({ emblem: e }, supporter).error, undefined, e);
+  }
+  // The doorman leaves the card's tier and Founder number to the aggregator.
+  assert.equal(checkEdit({ frame: "gilt", motif: "lattice", background: "founders_night" }).error, undefined);
+});
+
+test("the stats strip is shape-checked against the catalog's limits", () => {
+  const good = {
+    langs: [
+      { code: "es", band: "B1" },
+      { code: "zh-Hans", band: "A2.3" },
+      { code: "pt-BR", band: "C2" },
+    ],
+    heard_h: 120,
+    spoken_h: 0,
+    streak: 10000,
+  };
+  assert.deepEqual(checkEdit({ stats: good }), { edit: { stats: good } });
+  assert.deepEqual(statsShape({ streak: 3 }), { streak: 3 });
+  assert.deepEqual(checkEdit({ stats: {} }), { edit: {} });
+  assert.deepEqual(checkEdit({ stats: { langs: [] } }), { edit: {} });
+  assert.deepEqual(checkEdit({ stats: null }), { edit: {} });
+  const bad = [
+    "es B1",
+    [],
+    { heard_h: -1 },
+    { heard_h: 1.5 },
+    { heard_h: "12" },
+    { spoken_h: CARD_CATALOG.stats.hours_max + 1 },
+    { streak: CARD_CATALOG.stats.streak_max + 1 },
+    { streak: null },
+    { level: 30 },
+    { langs: "es" },
+    { langs: [{ code: "es", band: "B1" }, { code: "fr", band: "A1" }, { code: "de", band: "A1" }, { code: "ja", band: "A1" }] },
+    { langs: [{ code: "ES", band: "B1" }] },
+    { langs: [{ code: "es", band: "B3" }] },
+    { langs: [{ code: "es", band: "b1" }] },
+    { langs: [{ code: "es", band: "B1.4" }] },
+    { langs: [{ code: "es", band: "B1", name: "Spanish" }] },
+    { langs: [{ code: "es" }] },
+    { langs: ["es"] },
+  ];
+  for (const stats of bad) {
+    assert.deepEqual(checkEdit({ stats }), { error: "invalid_field", field: "stats" }, JSON.stringify(stats));
+  }
+});
+
+test("the aggregator carries motif, frame and stats and drops an unearned tier item", () => {
+  const records = [
+    { name: "Mei", platform: "kofi", month: "2026-08", usd: 5, note: "PV-AAAAAA" },
+    { name: "Bo", platform: "kofi", month: "2026-08", usd: 50, note: "PV-BBBBBB" },
+  ];
+  const wall = buildWall(records);
+  const stats = { langs: [{ code: "ja", band: "A2" }], heard_h: 12, streak: 4 };
+  const look = { background: "founders_night", motif: "lattice", frame: "shimmer", stats };
+  const edits = {
+    [hashCode("PV-AAAAAA")]: { ...look, frame: "gilt" },
+    [hashCode("PV-BBBBBB")]: look,
+  };
+  const out = applyCardEdits(wall, { edits, owners: cardCodes(bindCardOwners(records)) });
+  const mei = out.find((c) => c.name === "Mei");
+  const bo = out.find((c) => c.name === "Bo");
+  // Bo is a patron: the patron motif and frame stay; the Founders backdrop drops.
+  assert.equal(bo.motif, "lattice");
+  assert.equal(bo.frame, "shimmer");
+  assert.equal("background" in bo, false);
+  assert.deepEqual(bo.stats, stats);
+  // Mei is neither: only the stats strip and the earned fields stay.
+  assert.equal("motif" in mei, false);
+  assert.equal("frame" in mei, false);
+  assert.equal("background" in mei, false);
+  assert.deepEqual(mei.stats, stats);
+  // A free motif and backdrop, and a hand-edited bad stats strip.
+  const free = applyCardEdits(wall, {
+    edits: { [hashCode("PV-AAAAAA")]: { background: "harbor", motif: "waves", stats: { streak: -3 } } },
+    owners: cardCodes(bindCardOwners(records)),
+  }).find((c) => c.name === "Mei");
+  assert.equal(free.background, "harbor");
+  assert.equal(free.motif, "waves");
+  assert.equal("stats" in free, false);
 });

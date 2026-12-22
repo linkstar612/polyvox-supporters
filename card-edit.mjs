@@ -15,6 +15,14 @@
 // to three stamps and a chained title. Each is an id from the guild card
 // catalog (card-catalog.mjs, copied from the app), and a title is a list of
 // catalog word ids, never typed text. card-titles.mjs renders and checks it.
+//
+// R-OXB.5: the catalog's sixteen backdrops, a drawn pattern (`motif`), a frame
+// and the stats strip (`stats`, the owner's own numbers, shape-checked only).
+// A backdrop, motif or frame with a tier or Founder unlock is checked like a
+// plate.
+
+import { CARD_CATALOG, CARD_FORMS } from "./card-catalog.mjs";
+import { checkLook } from "./card-titles.mjs";
 
 /// Accent colors a card may wear. Ids are permanent: card-edits.json and
 /// installed apps key on them, so a color is retuned here and never renamed.
@@ -31,16 +39,11 @@ export const CARD_ACCENTS = [
 ];
 
 /// Card backgrounds, each a two-stop gradient drawn top-left to bottom-right.
+/// The catalog's backdrops (R-OXB.5), so the app, the doorman and the wall
+/// share one list: the first seven are the original presets with their colors
+/// unchanged, and the rest carry their own unlock (card-titles.mjs checks it).
 /// Same permanence rule as the accents.
-export const CARD_BACKGROUNDS = [
-  { id: "midnight", from: "#0f172a", to: "#1e1b4b" },
-  { id: "dusk", from: "#312e81", to: "#9d174d" },
-  { id: "forest", from: "#052e16", to: "#166534" },
-  { id: "ocean", from: "#082f49", to: "#0e7490" },
-  { id: "ember", from: "#431407", to: "#9a3412" },
-  { id: "plum", from: "#2e1065", to: "#6b21a8" },
-  { id: "graphite", from: "#18181b", to: "#3f3f46" },
-];
+export const CARD_BACKGROUNDS = CARD_CATALOG.backdrops.map(({ id, from, to }) => ({ id, from, to }));
 
 /// Field limits, in Unicode code points after trimming.
 export const CARD_LIMITS = { name: 32, tagline: 60, avatar_url: 512 };
@@ -58,9 +61,6 @@ export const VRCHAT_IMAGE_HOSTS = [
 
 /// How long a code waits between two accepted edits.
 export const CARD_EDIT_INTERVAL_S = 600;
-
-import { CARD_CATALOG, CARD_FORMS } from "./card-catalog.mjs";
-import { checkLook } from "./card-titles.mjs";
 
 /// Catalog ids are short lowercase words with dots or underscores.
 const CATALOG_ID = /^[a-z0-9][a-z0-9_.]{0,39}$/;
@@ -85,7 +85,10 @@ export function cardProgress(card) {
 }
 
 const ACCENT_IDS = new Set(CARD_ACCENTS.map((a) => a.id));
-const BACKGROUND_IDS = new Set(CARD_BACKGROUNDS.map((b) => b.id));
+const BACKGROUND_IDS = new Set(CARD_CATALOG.backdrops.map((b) => b.id));
+/// R-OXB.5: a drawn pattern over the backdrop, and the card's frame.
+const MOTIF_IDS = new Set((CARD_CATALOG.motifs ?? []).map((m) => m.id));
+const FRAME_IDS = new Set((CARD_CATALOG.frames ?? []).map((f) => f.id));
 
 // C0 and C1 controls, plus the bidi overrides and isolates, which can make a
 // name render as something it is not.
@@ -164,6 +167,17 @@ export function titleShape(raw) {
  *  `{ error: "invalid_field", field }` for a wrong shape. */
 export function lookShape(body = {}) {
   const look = {};
+  // R-OXB.5: a motif and a frame are ids from their own catalog lists. Empty
+  // means none (the card's default).
+  for (const [f, ids] of [
+    ["motif", MOTIF_IDS],
+    ["frame", FRAME_IDS],
+  ]) {
+    const raw = body?.[f];
+    if (raw === undefined || raw === null || raw === "") continue;
+    if (typeof raw !== "string" || !ids.has(raw)) return { error: "invalid_field", field: f };
+    look[f] = raw;
+  }
   for (const f of ["plate", "emblem"]) {
     const raw = body?.[f];
     if (raw === undefined || raw === null || raw === "") continue;
@@ -187,7 +201,50 @@ export function lookShape(body = {}) {
     if (!t) return { error: "invalid_field", field: "title" };
     look.title = t;
   }
+  const stats = body?.stats;
+  if (stats !== undefined && stats !== null) {
+    const st = statsShape(stats);
+    if (!st) return { error: "invalid_field", field: "stats" };
+    if (Object.keys(st).length) look.stats = st;
+  }
   return { look };
+}
+
+const STATS_KEYS = new Set(["langs", "heard_h", "spoken_h", "streak"]);
+const STATS_BAND = new RegExp(CARD_CATALOG.stats?.band ?? "^$");
+const STATS_LANG = new RegExp(CARD_CATALOG.stats?.lang ?? "^$");
+
+/** R-OXB.5: the stats strip as a request carried it, or null when the shape
+ *  is wrong. Every key is optional: `langs` (at most `stats.langs_max` of
+ *  `{ code, band }`), `heard_h` and `spoken_h` (whole hours up to
+ *  `stats.hours_max`) and `streak` (whole days up to `stats.streak_max`).
+ *  No other key, anywhere. The numbers are the owner's own app's word
+ *  (OQ-1212-p1i), so only the shape is checked. An empty `langs` is left out. */
+export function statsShape(raw) {
+  const lim = CARD_CATALOG.stats;
+  if (!lim || !raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = {};
+  const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+  for (const [k, v] of Object.entries(raw)) {
+    if (!STATS_KEYS.has(k)) return null;
+    if (k === "langs") {
+      if (!Array.isArray(v) || v.length > lim.langs_max) return null;
+      const langs = [];
+      for (const l of v) {
+        if (!l || typeof l !== "object" || Array.isArray(l)) return null;
+        if (Object.keys(l).some((x) => x !== "code" && x !== "band")) return null;
+        if (typeof l.code !== "string" || !STATS_LANG.test(l.code)) return null;
+        if (typeof l.band !== "string" || !STATS_BAND.test(l.band)) return null;
+        langs.push({ code: l.code, band: l.band });
+      }
+      if (langs.length) out.langs = langs;
+    } else if (!int(v, k === "streak" ? lim.streak_max : lim.hours_max)) {
+      return null;
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
 }
 
 export function checkEdit(body = {}, { progress = DOORMAN_PROGRESS } = {}) {
@@ -226,7 +283,9 @@ export function checkEdit(body = {}, { progress = DOORMAN_PROGRESS } = {}) {
   if (shaped.error) return shaped;
   // A refusal names the item and why, in the codes the app turns into words
   // (`title_refused:locked:w.patient`, `title_refused:too_long:de`).
-  const refused = checkLook(CARD_CATALOG, CARD_FORMS, shaped.look, progress);
+  // The backdrop's own unlock (R-OXB.5) is checked with the rest of the look.
+  const look = edit.background ? { background: edit.background, ...shaped.look } : shaped.look;
+  const refused = checkLook(CARD_CATALOG, CARD_FORMS, look, progress);
   if (refused) return { error: "title_refused", field: refused };
   Object.assign(edit, shaped.look);
   return { edit };
