@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-22T03:18:50.411Z",
+  "updated_at": "2026-12-22T08:32:20.444Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -585,6 +585,7 @@
     "19e35a2abc45112bff62c99504c751de9dc257434f74c3800416369850965ca0",
     "225685b2c976d787fe11310908ecb71d61bbe41ac5a38adb1d9b79391724925e",
     "31ce220eefb7e6e2c5c97057ddc624b94c334639d486e8be79fcf7a1ed534f46",
+    "6986a76f03dd59ad9b4825534ed9f4b307be320fcf7725bf90343caddb408909",
     "820c2133ffe0582ab57faba6ea8dcb00ce12b30011cbdcdead3c75c266aaac2f",
     "90ffaeb4df2da962502ce266a47578fd8065fc9ab70da1f56b052f688cdb311a"
   ],
@@ -662,12 +663,134 @@
         "id": "graphite",
         "from": "#18181b",
         "to": "#3f3f46"
+      },
+      {
+        "id": "harbor",
+        "from": "#0b1d2e",
+        "to": "#134e4a"
+      },
+      {
+        "id": "sunrise",
+        "from": "#4c0519",
+        "to": "#c2410c"
+      },
+      {
+        "id": "moss",
+        "from": "#1a2e05",
+        "to": "#3f6212"
+      },
+      {
+        "id": "tide",
+        "from": "#172554",
+        "to": "#0369a1"
+      },
+      {
+        "id": "orchid",
+        "from": "#4a044e",
+        "to": "#a21caf"
+      },
+      {
+        "id": "ink",
+        "from": "#020617",
+        "to": "#1e293b"
+      },
+      {
+        "id": "lantern_glow",
+        "from": "#451a03",
+        "to": "#b45309"
+      },
+      {
+        "id": "festival",
+        "from": "#3b0764",
+        "to": "#be123c"
+      },
+      {
+        "id": "founders_night",
+        "from": "#1c1917",
+        "to": "#78350f"
       }
     ],
     "limits": {
       "name": 32,
       "tagline": 60,
-      "avatar_url": 512
+      "avatar_url": 512,
+      "socials": 3
+    },
+    "social_platforms": [
+      {
+        "id": "x",
+        "label": "X"
+      },
+      {
+        "id": "bluesky",
+        "label": "Bluesky"
+      },
+      {
+        "id": "youtube",
+        "label": "YouTube"
+      },
+      {
+        "id": "twitch",
+        "label": "Twitch"
+      },
+      {
+        "id": "tiktok",
+        "label": "TikTok"
+      },
+      {
+        "id": "bilibili",
+        "label": "Bilibili"
+      },
+      {
+        "id": "pixiv",
+        "label": "pixiv"
+      },
+      {
+        "id": "booth",
+        "label": "BOOTH"
+      },
+      {
+        "id": "instagram",
+        "label": "Instagram"
+      },
+      {
+        "id": "vrchat",
+        "label": "VRChat"
+      }
+    ],
+    "frames": [
+      {
+        "id": "hairline"
+      },
+      {
+        "id": "double"
+      },
+      {
+        "id": "stitched"
+      },
+      {
+        "id": "rivets"
+      },
+      {
+        "id": "notched"
+      },
+      {
+        "id": "gilt"
+      },
+      {
+        "id": "shimmer"
+      },
+      {
+        "id": "aurora"
+      },
+      {
+        "id": "lantern"
+      }
+    ],
+    "perk_tiers": {
+      "socials": "silver",
+      "frame": "platinum",
+      "accent_hex": "platinum"
     }
   },
   "founders": {
@@ -678,5 +801,16 @@
     "until": "",
     "plus_price_usd": 25,
     "plus_checkout": ""
-  }
+  },
+  "developer_codes": [
+    "6986a76f03dd59ad9b4825534ed9f4b307be320fcf7725bf90343caddb408909"
+  ],
+  "card_ladder": {
+    "19e35a2abc45112bff62c99504c751de9dc257434f74c3800416369850965ca0": "silver",
+    "820c2133ffe0582ab57faba6ea8dcb00ce12b30011cbdcdead3c75c266aaac2f": "gold",
+    "90ffaeb4df2da962502ce266a47578fd8065fc9ab70da1f56b052f688cdb311a": "gold",
+    "6986a76f03dd59ad9b4825534ed9f4b307be320fcf7725bf90343caddb408909": "diamond"
+  },
+  "hidden_cards": 0,
+  "developers": []
 }
