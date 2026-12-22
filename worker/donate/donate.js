@@ -37,7 +37,8 @@
 const MIN_CENTS = 100;
 const MAX_CENTS = 999_999_999_999;
 const REF_RE = /^[A-Za-z0-9_-]{1,200}$/;
-const PRODUCT_NAME = "Polyvox donation";
+// The words the Payment Links use: a tip to the developer, never a donation.
+const PRODUCT_NAME = "Polyvox tip";
 
 // aggregate.mjs matches the wall-name field with non-alphanumerics stripped
 // against "displayname", so the key stays alphanumeric. Optional, always:
@@ -76,7 +77,7 @@ export function sanitizeRef(raw) {
 export function sessionParams({ cents, ref, origin }) {
   const p = new URLSearchParams();
   p.set("mode", "payment");
-  p.set("submit_type", "donate");
+  p.set("submit_type", "pay");
   p.set("line_items[0][price_data][currency]", "usd");
   p.set("line_items[0][price_data][unit_amount]", String(cents));
   p.set("line_items[0][price_data][product_data][name]", PRODUCT_NAME);
@@ -129,7 +130,7 @@ export async function handle(request, env, fetchImpl = fetch) {
     return page(
       200,
       "Thank you",
-      "Your donation went through. You can close this tab.",
+      "Your tip went through. You can close this tab.",
     );
   }
   if (url.pathname !== "/") {
@@ -140,7 +141,7 @@ export async function handle(request, env, fetchImpl = fetch) {
     return page(
       503,
       "Not available yet",
-      "Custom-amount donations are not switched on yet. The preset amounts in Polyvox still work.",
+      "Custom amounts are not switched on yet. The preset amounts in Polyvox still work.",
     );
   }
 

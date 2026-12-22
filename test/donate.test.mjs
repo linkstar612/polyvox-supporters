@@ -69,10 +69,10 @@ test("sanitizeRef: the app's PV- code passes, anything else is dropped", () => {
   assert.equal(sanitizeRef("<script>"), "");
 });
 
-test("sessionParams: one-time donate of exactly the cents, wall name optional", () => {
+test("sessionParams: one-time tip of exactly the cents, wall name optional", () => {
   const p = sessionParams({ cents: 12345, ref: "PV-ABCD", origin: ORIGIN });
   assert.equal(p.get("mode"), "payment");
-  assert.equal(p.get("submit_type"), "donate");
+  assert.equal(p.get("submit_type"), "pay");
   assert.equal(p.get("line_items[0][price_data][currency]"), "usd");
   assert.equal(p.get("line_items[0][price_data][unit_amount]"), "12345");
   assert.equal(p.get("line_items[0][quantity]"), "1");
