@@ -3,6 +3,7 @@
 // matters is a `custom_url` that survives a revoked key.
 
 import { strict as assert } from "node:assert";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 import {
@@ -54,4 +55,20 @@ test("donateHealthy is true only on a 200 from /health", async () => {
   };
   assert.equal(await donateHealthy(down), false);
   assert.equal(seen[0], `${DONATE_URL}/health`);
+});
+
+// A player looked for Google Pay, did not see it, and left without tipping
+// (2026-12-22). App builds up to 2026.12.17 list only links without preset
+// amounts and search their names and methods, so the wallets the tip checkout
+// takes stand there as a row of their own, after the tip link publishCustomAmount
+// must keep finding first.
+test("the wallets the tip checkout takes are a row of their own, after the tip link", async () => {
+  const { links } = JSON.parse(await readFile(new URL("../manifest.json", import.meta.url), "utf8"));
+  const tip = links.findIndex((l) => l.platform === "stripe");
+  assert.ok(links[tip].tiers.length > 0, "the tip link leads with its amounts");
+  const row = links.findIndex((l) => l.platform === "Google Pay, Apple Pay");
+  assert.ok(row > tip, "the wallet row follows it");
+  assert.equal(links[row].url, links[tip].url, "same checkout, so a newer app can drop the row");
+  assert.ok(!links[row].tiers, "a row with amounts would replace the tip card");
+  for (const name of ["Cash App Pay", "Amazon Pay", "Link", "card"]) assert.ok(links[row].methods.includes(name), name);
 });

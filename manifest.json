@@ -21,8 +21,12 @@
         "*"
       ],
       "methods": [
-        "card",
-        "applepay"
+        "googlepay",
+        "applepay",
+        "cashapp",
+        "amazonpay",
+        "link",
+        "card"
       ],
       "tiers": [
         {
@@ -58,6 +62,19 @@
       ],
       "custom_url": "https://polyvox-donate.terry61295.workers.dev",
       "custom_min_usd": 1
+    },
+    {
+      "platform": "Google Pay, Apple Pay",
+      "url": "https://buy.stripe.com/14A7sM9Sa3Shf1O2yr1Nu00",
+      "regions_boost": [
+        "*"
+      ],
+      "methods": [
+        "Cash App Pay",
+        "Amazon Pay",
+        "Link",
+        "card"
+      ]
     },
     {
       "platform": "kofi",
