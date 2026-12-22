@@ -9,7 +9,8 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { buildWall } from "../cards.mjs";
+import { buildWall, codeFrom } from "../cards.mjs";
+import { founderSettings, purchaseKind } from "../founders.mjs";
 import { goalTotal } from "../goals.mjs";
 import {
   displayName,
@@ -104,6 +105,45 @@ async function run({ sessions = [signup, oneOff], invoices = INVOICES, pageSize,
   const r = await stripeRenewals("rk_test", s.bySubscription, { skipPi, fetchImpl });
   return { ...s, renewals: r, fetchImpl };
 }
+
+test("a Founder+ sold by the payment server is numbered; other store sales are no gifts", async () => {
+  const sale = (id, sku, over = {}) => ({
+    ...oneOff,
+    id,
+    payment_link: null,
+    payment_intent: `pi_${id}`,
+    metadata: { sku, account: "ABCD-1234-EF56" },
+    client_reference_id: "ABCD-1234-EF56",
+    ...over,
+  });
+  const fetchImpl = fakeStripe({
+    sessions: [
+      sale("cs_plus", "founder_plus", {
+        amount_total: 2500,
+        client_reference_id: "ABCD-1234-EF56-PV-ABCDEF",
+        custom_fields: [{ key: "displayname", text: { value: "Una" } }],
+      }),
+      sale("cs_pack", "theme_pack-pack-christmas-eve"),
+      sale("cs_pass", "member_1_renew_1m", { mode: "subscription", subscription: "sub_pass", payment_intent: null }),
+      signup,
+    ],
+    invoices: [
+      invoice("in_mia", "subscription_cycle", "2026-09-14T10:05:00Z"),
+      invoice("in_pass", "subscription_cycle", "2026-10-02T10:05:00Z", { subscription: "sub_pass" }),
+      invoice("in_nobody", "subscription_cycle", "2026-10-02T10:05:00Z", { subscription: "sub_unknown" }),
+    ],
+  });
+  const out = await stripeSessions("sk", { defaultGoal: "living", fetchImpl });
+  assert.deepEqual(out.entries.map((e) => [e.id, e.goal]), [["stripe:cs_plus", "founder_plus"], ["stripe:cs_signup", "living"]]);
+  assert.equal(out.sales, 2);
+  const plus = out.entries[0];
+  assert.equal(plus.name, "Una");
+  assert.equal(codeFrom(plus), "PV-ABCDEF");
+  assert.equal(purchaseKind(plus, founderSettings()), "founder_plus");
+  const renewals = await stripeRenewals("sk", out.bySubscription, { sold: out.sold, fetchImpl });
+  assert.deepEqual(renewals.entries.map((e) => e.id), ["stripe-inv:in_mia"]);
+  assert.equal(renewals.skipped, 1, "only the renewal nobody can place is reported");
+});
 
 test("a signup plus two renewals counts three payments, once each", async () => {
   const { entries, renewals } = await run();

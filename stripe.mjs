@@ -89,7 +89,19 @@ export function invoiceSubscription(inv) {
 const invoicePi = (inv) =>
   typeof inv?.payment_intent === "string" ? inv.payment_intent : (inv?.payment_intent?.id ?? "");
 
-/** Every paid checkout session, as ledger-shaped records.
+/** The one item the app's payment server sells that earns a Founder number. */
+const FOUNDER_PLUS = "founder_plus";
+
+/** Every paid checkout session that was a gift or a Founder sale, as
+ *  ledger-shaped records.
+ *
+ *  A session opened by the app's payment server (polyvox-vrc
+ *  `worker/usage-gateway`) names what it sold in `metadata.sku`. Founder+
+ *  takes the goal `founder_plus`, which founders.mjs numbers like a Payment
+ *  Link sale. A theme pack, a pass or Vox is a purchase, not a gift: booked
+ *  here it would fill a goal and take the month's first-gift trophy, so it is
+ *  only counted in `sales`, and its subscription goes in `sold` so that its
+ *  renewals are left out as well.
  *
  *  Amounts are read off `s.currency` / `s.amount_total` and pushed through the
  *  same `toUsd` the ledger uses, which is correct on both sides of an Adaptive
@@ -132,9 +144,18 @@ export async function stripeSessions(key, {
   const entries = [];
   const reversedEntries = [];
   const bySubscription = new Map();
+  const sold = new Set();
+  let sales = 0;
   const sessions = await listAll(key, "checkout/sessions", { status: "complete" }, fetchImpl);
   for (const s of sessions) {
     if (s.payment_status !== "paid") continue;
+    const sub = typeof s.subscription === "string" ? s.subscription : (s.subscription?.id ?? "");
+    const sku = s.metadata?.sku ?? "";
+    if (sku && sku !== FOUNDER_PLUS) {
+      sales += 1;
+      if (sub) sold.add(sub);
+      continue;
+    }
     const named = (s.custom_fields ?? []).find((f) => fieldKey(f.key) === NAME_FIELD);
     const record = {
       id: `stripe:${s.id}`,
@@ -144,7 +165,7 @@ export async function stripeSessions(key, {
       // the one time a session carries.
       at: new Date(s.created * 1000).toISOString(),
       ...money(s.amount_total, s.currency),
-      goal: linkToGoal[s.payment_link] ?? defaultGoal,
+      goal: sku === FOUNDER_PLUS ? FOUNDER_PLUS : (linkToGoal[s.payment_link] ?? defaultGoal),
       // An absent field, an empty field, or a link carrying no field at all
       // all mean the same thing: counts toward the goal, not named.
       name: displayName(named?.text?.value),
@@ -159,7 +180,6 @@ export async function stripeSessions(key, {
       payment_link:
         typeof s.payment_link === "string" ? s.payment_link : (s.payment_link?.id ?? ""),
     };
-    const sub = typeof s.subscription === "string" ? s.subscription : (s.subscription?.id ?? "");
     if (s.mode === "subscription" && sub) bySubscription.set(sub, { ...record, created: s.created });
     if (s.payment_intent && skipPi.has(s.payment_intent)) continue;
     const pi = typeof s.payment_intent === "string" ? s.payment_intent : (s.payment_intent?.id ?? "");
@@ -171,7 +191,7 @@ export async function stripeSessions(key, {
     }
     entries.push(record);
   }
-  return { entries, bySubscription, reversed: reversedEntries };
+  return { entries, bySubscription, reversed: reversedEntries, sales, sold };
 }
 
 /** Every paid subscription renewal, as ledger-shaped records.
@@ -182,11 +202,14 @@ export async function stripeSessions(key, {
  *  the donation code of the session that created its subscription, so it lands
  *  on the same card and adds that month to it. A renewal whose subscription no
  *  session created is skipped, never guessed: it is returned in `skipped` for
- *  the run log. Invoices are listed from the oldest signup on, since nothing
- *  earlier can be a renewal of one. `reversed` is `stripeReversals`. */
+ *  the run log. A renewal of a subscription in `sold` is a store sale and is
+ *  left out without a word. Invoices are listed from the oldest signup on,
+ *  since nothing earlier can be a renewal of one. `reversed` is
+ *  `stripeReversals`. */
 export async function stripeRenewals(key, bySubscription, {
   skipPi = new Set(),
   reversed = new Set(),
+  sold = new Set(),
   fetchImpl = fetch,
 } = {}) {
   if (!bySubscription.size) return { entries: [], skipped: 0 };
@@ -200,7 +223,7 @@ export async function stripeRenewals(key, bySubscription, {
   const entries = [];
   let skipped = 0;
   for (const inv of invoices) {
-    if (inv.billing_reason !== "subscription_cycle") continue;
+    if (inv.billing_reason !== "subscription_cycle" || sold.has(invoiceSubscription(inv))) continue;
     const pi = invoicePi(inv);
     if (pi && skipPi.has(pi)) continue;
     // A refunded or disputed renewal, found by its PaymentIntent where the

@@ -186,14 +186,15 @@ for (const [n, accountKey] of keys.entries()) {
   });
   const { entries, bySubscription } = sessions;
   stripeReversed.push(...sessions.reversed);
-  const renewals = await stripeRenewals(accountKey, bySubscription, { skipPi, reversed });
+  const renewals = await stripeRenewals(accountKey, bySubscription, { skipPi, reversed, sold: sessions.sold });
   stripeRecords.push(...entries, ...renewals.entries);
   console.log(
     `Stripe account ${n + 1} of ${keys.length}: ${entries.length} session(s), ${renewals.entries.length} renewal(s)` +
       (renewals.skipped
         ? `; ${renewals.skipped} renewal(s) skipped, their subscription has no known Checkout Session`
         : "") +
-      (sessions.reversed.length ? `; ${sessions.reversed.length} refunded or disputed session(s) left out` : ""),
+      (sessions.reversed.length ? `; ${sessions.reversed.length} refunded or disputed session(s) left out` : "") +
+      (sessions.sales ? `; ${sessions.sales} store sale(s) left out, a purchase is not a gift` : ""),
   );
 }
 
@@ -214,8 +215,9 @@ const { records, untimed } = markFirstOfMonth(
       ].map((e) => ({
         ...e,
         usd: toUsd(Number(e.amount ?? 0), e.currency, fx, unknownCurrencies),
-        // A Founder pack recorded by hand carries goal founder or
-        // founder_plus, which is a marker, not a manifest goal: kept as
+        // A Founder pack recorded by hand, or a Founder+ sold by the payment
+        // server (stripe.mjs), carries goal founder or founder_plus, which is
+        // a marker, not a manifest goal: kept as
         // `founder_goal` for founders.mjs, while the money counts toward
         // DEFAULT_GOAL like a Stripe pack sale does, instead of vanishing.
         ...(FOUNDER_GOALS.has(e.goal)
