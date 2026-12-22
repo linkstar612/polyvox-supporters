@@ -173,6 +173,67 @@ To revert a card, add its name (as paid or as edited) or its key to
 `overrides.json` -> `card_edit_reverts`. The supporter can clear their own
 edit with `{"clear": true}`.
 
+## Social links, Platinum looks and the band ladder (R-OSL.3, D1001)
+
+A card can list up to three social links, one per platform, from a fixed
+list: X, Bluesky, YouTube, Twitch, TikTok, Bilibili, pixiv, BOOTH, Instagram
+and a VRChat profile. The supporter gives a handle only; `card-edit.mjs`
+checks it against the platform's own pattern and builds the link from that
+platform's address (`socialUrl`). A typed URL is refused, never repaired, and
+the wall publishes only links built this way. Socials need the 18+ box
+(`adult: true`): the supporter says they are 18 or older before their links
+go up.
+
+Platinum cards can also wear a moving frame (`shimmer`, `aurora`, `lantern`)
+and one custom accent color (`accent_hex`, `#rrggbb`).
+
+Who may set what follows the card's band, Bronze to Diamond (`ladder.mjs`).
+Socials need Silver; a moving frame and the custom accent need Platinum
+(`PERK_TIERS` in `card-edit.mjs`), and Platinum and up is the catalog's
+Patron step. The aggregator publishes each editable card's band above Bronze
+as `manifest.card_ladder` (keyed like `card_codes`), the doorman refuses a
+perk above it with `tier_required` before writing anything, and
+`applyCardEdits` drops it again.
+
+## Reporting a card (R-OSL.3)
+
+Anyone can report a card on the wall with `POST /report` on the doorman
+(`worker/report-route.js`): `{"name": "<card as shown>", "reason": "adult" |
+"scam" | "hate" | "impersonation" | "other"}`. No proof is asked for, since a
+reader on the website has no license. The route writes `reports.json` (the
+card's case-folded name, the reason counts and the last time; nothing about
+who reported), at most once per card every 10 minutes, and answers `no_card`
+for a name not on the wall.
+
+The aggregator hides a reported card on its next run and counts it in
+`manifest.hidden_cards`. To show it again after a look, add the card's name and
+the time you reviewed it to `overrides.json` -> `report_reviews`, for example
+`{"Ann": "2026-12-20T09:00:00Z"}`. A later report hides it again only if the
+supporter changed the card after your review. To take the card's own edit off
+instead, use `card_edit_reverts` as above.
+
+## Developers (R-PKT.3)
+
+The people who make Polyvox have every perk and a card of their own.
+`overrides.json` -> `developers` lists them:
+
+```json
+"developers": [{ "name": "Polyvox", "codes": ["<sha256 of PV-XXXXXX>"] }]
+```
+
+`name` is what the card reads until its owner picks a display name, and
+`codes` holds the hash of the donation code of each install they use, made with
+the command above. A license that is issued again has a new code, so add the
+new hash then.
+
+A developer is not a supporter. Their card is published as
+`manifest.developers`, apart from `supporters`, so it takes no place on the
+wall, no Founder number and no part in a goal, and an app or a site that does
+not know the field does not draw it. It appears once they save a card from the
+app, and goes away when they clear it. They pick the band it wears (the edit's
+`band`, Diamond when they pick none); the doorman refuses a `band` from anybody
+else. `manifest.developer_codes` is how the doorman knows them.
+
 ## Guild card titles (R-OXB.4, R-OXB.6, R-OXB.7)
 
 The same `/card` route also takes a nameplate, an emblem, up to three stamps

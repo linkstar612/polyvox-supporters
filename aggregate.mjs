@@ -49,9 +49,13 @@ import {
   updateEarned,
   applyCardEdits,
   cardCodes,
+  developerCards,
+  ladderByCode,
+  readDevelopers,
 } from "./cards.mjs";
 import { CARD_PRESETS } from "./card-edit.mjs";
 import { bindCardOwners } from "./card-owners.mjs";
+import { withoutReported } from "./reports.mjs";
 import { applyFounderNumbers, assignFounders, founderBlock, heldNumbers } from "./founders.mjs";
 
 const FOUNDERS_ASSIGNED_COMMENT =
@@ -456,14 +460,53 @@ for (const { id, no } of heldNumbers(stripeReversed, founderRun.assigned, { owne
 // doorman's POST /card checks before it accepts an edit; it says nothing about
 // which card.
 const owners = cardCodes(cardOwners);
-manifest.card_codes = [...owners.keys()].sort();
+// R-PKT.3: a developer's install has every perk and a card of its own, apart
+// from the supporters (cards.mjs `developerCards`). Its code never edits a
+// supporter's card, even one it was once paid under.
+const developers = readDevelopers(overrides.developers);
+const developerCodes = developers.flatMap((d) => d.codes);
+for (const code of developerCodes) owners.delete(code);
+manifest.card_codes = [...new Set([...owners.keys(), ...developerCodes])].sort();
+manifest.developer_codes = [...developerCodes].sort();
 manifest.card_presets = CARD_PRESETS;
+// R-OSL.3: the band of each code's card, for the doorman's perk check and the
+// app's editor.
+manifest.card_ladder = {
+  ...ladderByCode(owners, manifest.supporters),
+  ...Object.fromEntries(developerCodes.map((c) => [c, "diamond"])),
+};
 const cardEdits = await read("card-edits.json", { edits: {} });
-manifest.supporters = applyCardEdits(manifest.supporters, {
+const paidWall = manifest.supporters;
+manifest.supporters = applyCardEdits(paidWall, {
   edits: cardEdits.edits ?? {},
   owners,
   reverts: overrides.card_edit_reverts ?? [],
 });
+
+// R-OSL.3 (D1001): a reported card is off the wall until the owner reviews it
+// (reports.mjs). The count is published so the page can say some are hidden.
+const editAt = new Map();
+for (const [hash, edit] of Object.entries(cardEdits.edits ?? {})) {
+  const owner = owners.get(hash);
+  const at = Date.parse(edit?.at ?? "");
+  if (owner && !Number.isNaN(at)) editAt.set(owner, at);
+}
+const reportsFile = await read("reports.json", { reports: {} });
+const reported = withoutReported(paidWall, manifest.supporters, {
+  reports: reportsFile.reports ?? {},
+  reviews: overrides.report_reviews ?? {},
+  editAt,
+});
+manifest.supporters = reported.wall;
+manifest.hidden_cards = reported.hidden;
+if (reported.hidden) console.log(`Reported cards hidden until reviewed: ${reported.hidden}`);
+
+manifest.developers = developerCards(developers, {
+  edits: cardEdits.edits ?? {},
+  reverts: overrides.card_edit_reverts ?? [],
+  taken: [...paidWall, ...manifest.supporters].map((c) => c.name),
+});
+console.log(`Developers: ${developers.length} listed, ${manifest.developers.length} with a saved card`);
 
 // The custom-amount minter (worker/donate) is published on the Stripe link
 // only while it answers /health: the app draws its amount field off

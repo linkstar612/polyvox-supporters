@@ -23,6 +23,7 @@
 
 import { CARD_CATALOG, CARD_FORMS } from "./card-catalog.mjs";
 import { checkLook } from "./card-titles.mjs";
+import { LADDER, ladderReaches } from "./ladder.mjs";
 
 /// Accent colors a card may wear. Ids are permanent: card-edits.json and
 /// installed apps key on them, so a color is retuned here and never renamed.
@@ -45,8 +46,108 @@ export const CARD_ACCENTS = [
 /// Same permanence rule as the accents.
 export const CARD_BACKGROUNDS = CARD_CATALOG.backdrops.map(({ id, from, to }) => ({ id, from, to }));
 
-/// Field limits, in Unicode code points after trimming.
-export const CARD_LIMITS = { name: 32, tagline: 60, avatar_url: 512 };
+/// Field limits, in Unicode code points after trimming. `socials` is a count.
+export const CARD_LIMITS = { name: 32, tagline: 60, avatar_url: 512, socials: 3 };
+
+// --- R-OSL.3 (D1001): social links and a custom accent ---------------
+//
+// A supporter types a HANDLE and picks a platform from this list; the link is
+// built here from the platform's own address pattern, so no free URL ever
+// reaches the wall. Each `pattern` is anchored and matched after one leading
+// "@" is dropped; a handle that does not match is refused, never repaired.
+// Ids are permanent like the presets: installed apps key on them. Adding or
+// dropping a platform is one entry here (D1001, Reverse).
+//
+// The patterns are each platform's public handle rules as of 2026-12-01
+// (Inferred from the platforms' sign-up rules, not read at a source today; see
+// the app repo's docs/handoff/claude-rb-supporters.md).
+export const SOCIAL_PLATFORMS = [
+  { id: "x", label: "X", pattern: /^[A-Za-z0-9_]{1,15}$/, url: (h) => `https://x.com/${h}` },
+  {
+    id: "bluesky",
+    label: "Bluesky",
+    // A domain handle, e.g. name.bsky.social. Lowercased: handles are not case-sensitive.
+    pattern: /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/,
+    lower: true,
+    url: (h) => `https://bsky.app/profile/${h}`,
+  },
+  {
+    id: "youtube",
+    label: "YouTube",
+    pattern: /^[A-Za-z0-9][A-Za-z0-9._-]{1,28}[A-Za-z0-9_-]$/,
+    url: (h) => `https://www.youtube.com/@${h}`,
+  },
+  { id: "twitch", label: "Twitch", pattern: /^[A-Za-z0-9_]{4,25}$/, lower: true, url: (h) => `https://www.twitch.tv/${h}` },
+  {
+    id: "tiktok",
+    label: "TikTok",
+    pattern: /^[A-Za-z0-9_](?:[A-Za-z0-9_.]{0,22}[A-Za-z0-9_])?$/,
+    lower: true,
+    url: (h) => `https://www.tiktok.com/@${h}`,
+  },
+  // Bilibili and pixiv address a profile by its numeric id, which is what the
+  // supporter types.
+  { id: "bilibili", label: "Bilibili", pattern: /^[1-9][0-9]{0,15}$/, url: (h) => `https://space.bilibili.com/${h}` },
+  { id: "pixiv", label: "pixiv", pattern: /^[1-9][0-9]{0,11}$/, url: (h) => `https://www.pixiv.net/users/${h}` },
+  // A BOOTH shop is its own subdomain of booth.pm.
+  {
+    id: "booth",
+    label: "BOOTH",
+    pattern: /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/,
+    lower: true,
+    url: (h) => `https://${h}.booth.pm/`,
+  },
+  {
+    id: "instagram",
+    label: "Instagram",
+    pattern: /^(?!.*\.\.)(?!\.)[A-Za-z0-9._]{1,30}(?<!\.)$/,
+    lower: true,
+    url: (h) => `https://www.instagram.com/${h}/`,
+  },
+  // A VRChat profile is its user id, which the profile page's address carries.
+  {
+    id: "vrchat",
+    label: "VRChat",
+    pattern: /^usr_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    lower: true,
+    url: (h) => `https://vrchat.com/home/user/${h}`,
+  },
+];
+
+const PLATFORMS = new Map(SOCIAL_PLATFORMS.map((p) => [p.id, p]));
+
+/// A custom accent, Platinum and up: one opaque sRGB color, `#rrggbb`.
+const ACCENT_HEX = /^#[0-9a-f]{6}$/;
+
+/// Which band each perk needs (ladder.mjs). The doorman refuses an edit that
+/// asks for more than the card's band; the aggregator drops it again. `frame`
+/// is the moving frames only (`MOVING_FRAMES`): the catalog's still frames
+/// open by play, so any card may wear one.
+export const PERK_TIERS = { socials: "silver", frame: "platinum", accent_hex: "platinum" };
+
+/// The catalog's frames with the Patron unlock: the ones that move.
+const MOVING_FRAMES = new Set(
+  (CARD_CATALOG.frames ?? []).filter((f) => f.unlock?.kind === "tier" && f.unlock.tier === "patron").map((f) => f.id),
+);
+
+/** A handle as the wall stores it, or null when the platform refuses it. One
+ *  leading "@" is dropped; nothing else is changed but case where the
+ *  platform ignores it. */
+export function normalizeHandle(platform, raw) {
+  const p = PLATFORMS.get(platform);
+  if (!p || typeof raw !== "string") return null;
+  let h = raw.normalize("NFC").trim();
+  if (h.startsWith("@")) h = h.slice(1);
+  if (p.lower) h = h.toLowerCase();
+  return p.pattern.test(h) ? h : null;
+}
+
+/** The profile link for a platform and a handle, built from the platform's
+ *  own pattern, or null. The only place a social URL is ever made. */
+export function socialUrl(platform, handle) {
+  const h = normalizeHandle(platform, handle);
+  return h === null ? null : PLATFORMS.get(platform).url(h);
+}
 
 /// The hosts a VRChat profile picture is served from. `api.vrchat.cloud`
 /// carries `/api/1/file/...` and `/api/1/image/...`; the others are VRChat's
@@ -72,12 +173,19 @@ const TITLE_JSON_MAX = 512;
 /// play progress, which lives on the player's machine (card-titles.mjs).
 export const DOORMAN_PROGRESS = Object.freeze({ trustPlay: true, trustCard: true });
 
-/// What the aggregator checks a card's look against.
+/// What the aggregator checks a card's look against. A card's step is its
+/// band, as in the app (`editor_progress`): Platinum and up is the Patron
+/// step, any other band a Supporter. A card with no band keeps its old tier.
 export function cardProgress(card) {
   const badges = Array.isArray(card?.badges) ? card.badges.map(String) : [];
+  const step = LADDER.includes(card?.band)
+    ? ladderReaches(card.band, "platinum")
+      ? "patron"
+      : "supporter"
+    : String(card?.tier ?? "");
   return {
     trustPlay: true,
-    tier: String(card?.tier ?? ""),
+    tier: step,
     founder: Boolean(card?.founder_no) || badges.includes("founder"),
     founderPlus: Boolean(card?.founder_plus),
     badges,
@@ -89,6 +197,7 @@ const BACKGROUND_IDS = new Set(CARD_CATALOG.backdrops.map((b) => b.id));
 /// R-OXB.5: a drawn pattern over the backdrop, and the card's frame.
 const MOTIF_IDS = new Set((CARD_CATALOG.motifs ?? []).map((m) => m.id));
 const FRAME_IDS = new Set((CARD_CATALOG.frames ?? []).map((f) => f.id));
+const BAND_IDS = new Set(LADDER);
 
 // C0 and C1 controls, plus the bidi overrides and isolates, which can make a
 // name render as something it is not.
@@ -102,6 +211,10 @@ export const CARD_PRESETS = {
   accents: CARD_ACCENTS,
   backgrounds: CARD_BACKGROUNDS,
   limits: CARD_LIMITS,
+  // R-OSL.3: what the editor offers. Patterns stay in the code on both sides.
+  social_platforms: SOCIAL_PLATFORMS.map(({ id, label }) => ({ id, label })),
+  frames: (CARD_CATALOG.frames ?? []).map(({ id }) => ({ id })),
+  perk_tiers: PERK_TIERS,
 };
 
 /** Whether `url` is an https URL on one of VRChat's own image hosts. */
@@ -272,12 +385,54 @@ export function checkEdit(body = {}, { progress = DOORMAN_PROGRESS } = {}) {
     edit.avatar_url = raw;
     return null;
   };
+  // R-OSL.3 (D1001): up to three links, one per platform, handles only, and
+  // only with the 18+ box ticked. An empty list is how a supporter removes
+  // them, so it is accepted without the box.
+  const socials = () => {
+    const raw = body?.socials;
+    if (raw === undefined || raw === null) return null;
+    if (!Array.isArray(raw)) return { error: "invalid_field", field: "socials" };
+    if (raw.length > CARD_LIMITS.socials) return { error: "too_many", field: "socials" };
+    const out = [];
+    const seen = new Set();
+    for (const item of raw) {
+      const platform = item?.platform;
+      if (typeof platform !== "string" || !PLATFORMS.has(platform) || seen.has(platform)) {
+        return { error: "invalid_field", field: "socials" };
+      }
+      const handle = normalizeHandle(platform, item?.handle);
+      if (handle === null) return { error: "invalid_handle", field: platform };
+      seen.add(platform);
+      out.push({ platform, handle });
+    }
+    if (out.length && body?.adult !== true) return { error: "adult_required", field: "adult" };
+    if (out.length) {
+      edit.socials = out;
+      edit.adult = true;
+    }
+    return null;
+  };
+  const accentHex = () => {
+    const raw = body?.accent_hex;
+    if (raw === undefined || raw === null || raw === "") return null;
+    if (typeof raw !== "string" || !ACCENT_HEX.test(raw.toLowerCase())) {
+      return { error: "invalid_field", field: "accent_hex" };
+    }
+    edit.accent_hex = raw.toLowerCase();
+    return null;
+  };
   const err =
     text("name", CARD_LIMITS.name) ??
     text("tagline", CARD_LIMITS.tagline) ??
     pick("accent", ACCENT_IDS) ??
     pick("background", BACKGROUND_IDS) ??
-    avatar();
+    avatar() ??
+    socials() ??
+    accentHex() ??
+    // R-PKT.3: the band a developer's card wears. Only a code in
+    // overrides.json -> `developers` may set it: the doorman refuses it from
+    // anybody else, and a supporter's band is never read from an edit.
+    pick("band", BAND_IDS);
   if (err) return err;
   const shaped = lookShape(body);
   if (shaped.error) return shaped;
@@ -289,4 +444,15 @@ export function checkEdit(body = {}, { progress = DOORMAN_PROGRESS } = {}) {
   if (refused) return { error: "title_refused", field: refused };
   Object.assign(edit, shaped.look);
   return { edit };
+}
+
+/** The perks an edit asks for that `ladder` does not reach, in field order.
+ *  `reaches(ladder, need)` is ladder.mjs's `ladderReaches`. A still frame
+ *  needs no band, so only a moving one counts. */
+export function perksBeyond(edit, ladder, reaches = ladderReaches) {
+  return Object.entries(PERK_TIERS)
+    .filter(([field]) => edit?.[field] !== undefined)
+    .filter(([field]) => field !== "frame" || MOVING_FRAMES.has(edit.frame))
+    .filter(([, need]) => !reaches(ladder, need))
+    .map(([field, need]) => ({ field, need }));
 }

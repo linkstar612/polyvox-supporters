@@ -27,8 +27,9 @@
 import { createHash } from "node:crypto";
 
 import { CARD_CATALOG, CARD_FORMS } from "./card-catalog.mjs";
-import { cardProgress, checkEdit, lookShape } from "./card-edit.mjs";
+import { DOORMAN_PROGRESS, cardProgress, checkEdit, lookShape, perksBeyond, socialUrl } from "./card-edit.mjs";
 import { checkLook } from "./card-titles.mjs";
+import { LADDER } from "./ladder.mjs";
 
 /// Every trophy the wall can show. `color` is the trophy's own, not the card's.
 /// Ids are permanent: unlock rows and installed apps key on them, so a trophy
@@ -491,7 +492,9 @@ export function cardCodes(binding) {
 }
 
 /// The fields a card edit can carry, in the order card-edit.mjs checks them.
-const EDIT_FIELDS = ["name", "tagline", "accent", "background", "avatar_url"];
+/// Socials are read apart, with the 18+ box they need (R-OSL.3). A developer's
+/// `band` is not here on purpose: no edit can set a supporter's band.
+const EDIT_FIELDS = ["name", "tagline", "accent", "background", "avatar_url", "accent_hex"];
 /// The guild card look (R-OXB.4, R-OXB.6, R-OXB.7), checked per card, plus
 /// the motif, frame and stats strip (R-OXB.5).
 const LOOK_FIELDS = ["motif", "frame", "plate", "emblem", "stamps", "title", "stats"];
@@ -515,13 +518,7 @@ export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts 
   for (const [hash, raw] of Object.entries(edits ?? {})) {
     const owner = owners.get(hash);
     if (!owner || struck.has(fold(hash))) continue;
-    // Field by field, so one bad value drops that field and keeps the rest.
-    const edit = {};
-    for (const f of EDIT_FIELDS) Object.assign(edit, checkEdit({ [f]: raw?.[f] }).edit ?? {});
-    // The look (R-OXB.4) waits for the card: its tier and badges decide it.
-    const look = {};
-    for (const f of LOOK_FIELDS) Object.assign(look, lookShape({ [f]: raw?.[f] }).look ?? {});
-    byOwner.set(owner, { edit, look });
+    byOwner.set(owner, storedEdit(raw));
   }
   if (!byOwner.size) return cards ?? [];
   const taken = new Set((cards ?? []).map((c) => fold(c?.name)));
@@ -534,21 +531,119 @@ export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts 
       out.name = edit.name;
       taken.add(fold(edit.name));
     }
-    // Checked against this card, field by field, so a plate the card has not
-    // earned drops the plate and keeps the title. A backdrop with a tier or
-    // Founder unlock (R-OXB.5) is checked the same way.
-    const progress = cardProgress(c);
-    for (const f of EDIT_FIELDS.slice(1)) {
-      if (!edit[f]) continue;
-      if (f === "background" && checkLook(CARD_CATALOG, CARD_FORMS, { background: edit[f] }, progress)) continue;
-      out[f] = edit[f];
-    }
-    for (const f of LOOK_FIELDS) {
-      if (look[f] === undefined) continue;
-      if (!checkLook(CARD_CATALOG, CARD_FORMS, { [f]: look[f] }, progress)) out[f] = look[f];
-    }
+    wear(out, { edit, look }, { progress: cardProgress(c), band: c?.band });
     return out;
   });
+}
+
+/// One stored edit, checked again field by field, so one bad value drops that
+/// field and keeps the rest. Socials are checked together with the 18+ box
+/// they need (D1001). The look (R-OXB.4) waits for the card: its band and
+/// badges decide it.
+function storedEdit(raw) {
+  const edit = {};
+  for (const f of EDIT_FIELDS) Object.assign(edit, checkEdit({ [f]: raw?.[f] }).edit ?? {});
+  Object.assign(edit, checkEdit({ socials: raw?.socials, adult: raw?.adult }).edit ?? {});
+  const look = {};
+  for (const f of LOOK_FIELDS) Object.assign(look, lookShape({ [f]: raw?.[f] }).look ?? {});
+  return { edit, look };
+}
+
+/// Puts a checked edit on `card`, everything but its name. Checked against
+/// this card, field by field, so a plate the card has not earned drops the
+/// plate and keeps the title. A backdrop with a tier or Founder unlock
+/// (R-OXB.5) is checked the same way, and a perk above the card's band is
+/// dropped even when the doorman let it through (R-OSL.3).
+function wear(card, { edit, look }, { progress, band }) {
+  const beyond = new Set(perksBeyond({ ...edit, ...look }, band).map((p) => p.field));
+  for (const f of EDIT_FIELDS.slice(1)) {
+    if (!edit[f] || beyond.has(f)) continue;
+    if (f === "background" && checkLook(CARD_CATALOG, CARD_FORMS, { background: edit[f] }, progress)) continue;
+    card[f] = edit[f];
+  }
+  // The link is built from the platform's own pattern here, so what the wall
+  // publishes is never a URL anybody typed.
+  if (edit.socials && !beyond.has("socials")) {
+    card.socials = edit.socials.map(({ platform, handle }) => ({ platform, handle, url: socialUrl(platform, handle) }));
+  }
+  for (const f of LOOK_FIELDS) {
+    if (look[f] === undefined || beyond.has(f)) continue;
+    if (!checkLook(CARD_CATALOG, CARD_FORMS, { [f]: look[f] }, progress)) card[f] = look[f];
+  }
+}
+
+/// `{ code hash: band }` for every card above Bronze (R-OSL.3), so the doorman
+/// can refuse a perk the card has not reached before it writes anything, and
+/// the app can open the ones it has. Bronze cards are left out: absent reads
+/// as Bronze. Like `manifest.unlocks` it is keyed by the hash, so it names
+/// nobody.
+export function ladderByCode(owners = new Map(), cards = []) {
+  const step = new Map((cards ?? []).map((c) => [fold(c?.name), c?.band]));
+  const out = {};
+  for (const [hash, owner] of owners) {
+    const band = step.get(owner);
+    if (LADDER.indexOf(band) > 0) out[hash] = band;
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+// --- R-PKT.3: the people who make Polyvox -------------------------------------
+//
+// A developer has every perk a supporter can earn, and never counts as one: no
+// payment, no place on the wall, no Founder number, nothing added to a goal.
+// So a developer's card is published apart, as `manifest.developers`, which an
+// app or a site that does not know the field simply does not draw.
+//
+// overrides.json -> `developers` is `[{ "name": "...", "codes": ["<sha256>"] }]`:
+// a fallback name, and the hash of the donation code of each install that
+// person uses, the same hash `card-owners.json` approves a second install by.
+// The owner writes it by hand, so no payment and no request can add anybody.
+
+const CODE_HASH = /^[0-9a-f]{64}$/;
+
+/** overrides.json -> `developers`, checked. A code listed twice counts once,
+ *  for whoever has it first; an entry with no name or no code is left out. */
+export function readDevelopers(raw = []) {
+  const seen = new Set();
+  const out = [];
+  for (const d of Array.isArray(raw) ? raw : []) {
+    const name = String(d?.name ?? "").trim().slice(0, 48);
+    const codes = (Array.isArray(d?.codes) ? d.codes : [])
+      .map((c) => String(c).trim().toLowerCase())
+      .filter((c) => CODE_HASH.test(c) && !seen.has(c));
+    if (!name || !codes.length) continue;
+    for (const c of codes) seen.add(c);
+    out.push({ name, codes });
+  }
+  return out;
+}
+
+/** The cards developers saved from their own installs. A developer who has
+ *  saved nothing (or cleared the card) has none, so nobody appears here
+ *  without having asked to. Several installs share one card: the latest edit is
+ *  the card. The band is the one the edit picked, the top one when it picked
+ *  none. A name already on the wall (`taken`) is not worn twice. */
+export function developerCards(developers = [], { edits = {}, reverts = [], taken = [] } = {}) {
+  const struck = new Set((reverts ?? []).map((r) => fold(r)));
+  const names = new Set((taken ?? []).map((n) => fold(n)));
+  const out = [];
+  for (const { name, codes } of developers ?? []) {
+    if (struck.has(fold(name))) continue;
+    const latest = codes
+      .filter((c) => edits?.[c] && !struck.has(c))
+      .map((c) => edits[c])
+      .sort((a, b) => String(b?.at ?? "").localeCompare(String(a?.at ?? "")))[0];
+    if (!latest || !Object.keys(latest).some((k) => k !== "at")) continue;
+    const { edit, look } = storedEdit(latest);
+    const wanted = edit.name && !names.has(fold(edit.name)) && !struck.has(fold(edit.name)) ? edit.name : name;
+    const top = LADDER[LADDER.length - 1];
+    const card = { name: wanted, developer: true, band: checkEdit({ band: latest.band }).edit?.band ?? top };
+    names.add(fold(wanted));
+    // Every item is open to a developer, whatever band the card wears.
+    wear(card, { edit, look }, { progress: DOORMAN_PROGRESS, band: top });
+    out.push(card);
+  }
+  return out;
 }
 
 /// Which trophies each donation code has unlocked.
