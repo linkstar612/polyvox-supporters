@@ -10,8 +10,10 @@
   "compatibility_date": "2026-07-01",
 
   // A Stripe refusal is a 502 to the donor and one line here. Without logs it
-  // looks like a donor who changed their mind.
-  "observability": { "enabled": true },
+  // looks like a donor who changed their mind. Cloudflare's own line per request
+  // stays off: it would keep the amount and the donation code from the address
+  // (docs/PRIVACY.md in polyvox-vrc says neither is kept).
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
 
   // Ten mints a minute per address (period must be 10 or 60). A donor needs
   // one; a script that found the URL would otherwise fill the Stripe dashboard
