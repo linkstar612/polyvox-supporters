@@ -116,18 +116,19 @@ export const SOCIAL_PLATFORMS = [
 
 const PLATFORMS = new Map(SOCIAL_PLATFORMS.map((p) => [p.id, p]));
 
-/// A custom accent, Platinum and up: one opaque sRGB color, `#rrggbb`.
+/// A custom accent, Gold and up: one opaque sRGB color, `#rrggbb`.
 const ACCENT_HEX = /^#[0-9a-f]{6}$/;
 
 /// Which band each perk needs (ladder.mjs). The doorman refuses an edit that
 /// asks for more than the card's band; the aggregator drops it again. `frame`
 /// is the moving frames only (`MOVING_FRAMES`): the catalog's still frames
 /// open by play, so any card may wear one.
-export const PERK_TIERS = { socials: "silver", frame: "platinum", accent_hex: "platinum" };
+export const PERK_TIERS = { socials: "silver", frame: "gold", accent_hex: "gold" };
 
-/// The catalog's frames with the Patron unlock: the ones that move.
+/// The catalog's frames with the Gold unlock: the ones a band opens. The
+/// Founder+ frame moves too, but no band opens it (`cardProgress`).
 const MOVING_FRAMES = new Set(
-  (CARD_CATALOG.frames ?? []).filter((f) => f.unlock?.kind === "tier" && f.unlock.tier === "patron").map((f) => f.id),
+  (CARD_CATALOG.frames ?? []).filter((f) => f.unlock?.kind === "tier" && f.unlock.tier === "gold").map((f) => f.id),
 );
 
 /** A handle as the wall stores it, or null when the platform refuses it. One
@@ -174,20 +175,22 @@ const TITLE_JSON_MAX = 512;
 export const DOORMAN_PROGRESS = Object.freeze({ trustPlay: true, trustCard: true });
 
 /// What the aggregator checks a card's look against. A card's step is its
-/// band, as in the app (`editor_progress`): Platinum and up is the Patron
-/// step, any other band a Supporter. A card with no band keeps its old tier.
+/// band, as in the app (`progress_with`): Gold and up is the Gold step, any
+/// other band a Supporter. A card with no band keeps its old tier. Founder+ is
+/// the kind founders.mjs `applyFounderNumbers` put on the card; the app knows
+/// it from its own license (polyvox-vrc D1433).
 export function cardProgress(card) {
   const badges = Array.isArray(card?.badges) ? card.badges.map(String) : [];
   const step = LADDER.includes(card?.band)
-    ? ladderReaches(card.band, "platinum")
-      ? "patron"
+    ? ladderReaches(card.band, "gold")
+      ? "gold"
       : "supporter"
     : String(card?.tier ?? "");
   return {
     trustPlay: true,
     tier: step,
     founder: Boolean(card?.founder_no) || badges.includes("founder"),
-    founderPlus: Boolean(card?.founder_plus),
+    founderPlus: card?.founder_kind === "founder_plus",
     badges,
   };
 }

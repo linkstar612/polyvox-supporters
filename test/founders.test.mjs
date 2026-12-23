@@ -13,6 +13,7 @@ import {
   assignFounders,
   founderBlock,
   founderKey,
+  founderPlusKeys,
   giftOrder,
   heldNumbers,
 } from "../founders.mjs";
@@ -40,6 +41,20 @@ const gift = (id, name, month, extra = {}) => ({
   goal: "living",
   name,
   ...extra,
+});
+
+/// A store sale through a Payment Link.
+const sale = (id, name, link, at) => ({
+  id,
+  platform: "stripe",
+  month: at.slice(0, 7),
+  at,
+  amount: 10,
+  usd: 10,
+  currency: "USD",
+  goal: "living",
+  name,
+  payment_link: link,
 });
 
 const numbers = (assigned) => Object.fromEntries(assigned.map((a) => [a.key, a.no]));
@@ -161,18 +176,6 @@ test("assignment stops at the cap and sold never exceeds it", () => {
 });
 
 test("Stripe sales through either listed link, and founder ledger entries, join in purchase order", () => {
-  const sale = (id, name, link, at) => ({
-    id,
-    platform: "stripe",
-    month: at.slice(0, 7),
-    at,
-    amount: 10,
-    usd: 10,
-    currency: "USD",
-    goal: "living",
-    name,
-    payment_link: link,
-  });
   const records = [
     sale("stripe:cs_1", "Una", "plink_plus", "2026-12-17T09:00:00.000Z"),
     sale("stripe:cs_2", "Vic", "plink_founder", "2026-12-16T09:00:00.000Z"),
@@ -253,6 +256,39 @@ test("each numbered card says which kind earned it, so the world wall can show F
   assert.deepEqual(out.map((c) => c.founder_kind), ["founder_plus", "gift", "founder", undefined]);
   assert.deepEqual(out.map((c) => c.founder_no), [2, 1, 3, 4]);
   assert.ok(!("founder_kind" in out[3]), "an entry with no kind adds no field");
+});
+
+test("whoever bought Founder+ shows as Founder+, even with a number from before (R-PIY.4)", () => {
+  const records = [
+    gift("kofi:1", "Una", "2026-10"),
+    gift("kofi:2", "Ben", "2026-11"),
+    sale("stripe:cs_1", "Una", "plink_plus", "2026-12-23T09:00:00.000Z"),
+    sale("stripe:cs_2", "Vic", "plink_founder", "2026-12-23T10:00:00.000Z"),
+    sale("stripe:cs_3", "Vic", "plink_plus", "2026-12-24T10:00:00.000Z"),
+    sale("stripe:cs_4", "Wes", "plink_founder", "2026-12-25T10:00:00.000Z"),
+  ];
+  const { assigned } = assignFounders(records, { settings: SETTINGS });
+  const wall = ["Una", "Ben", "Vic", "Wes", "Cy"].map((name) => ({ name }));
+  const kinds = (recs) => {
+    const plus = founderPlusKeys(recs, { settings: SETTINGS });
+    return applyFounderNumbers(wall, assigned, plus).map((c) => [c.name, c.founder_no, c.founder_kind]);
+  };
+  assert.deepEqual(kinds(records), [
+    ["Una", 1, "founder_plus"],
+    ["Ben", 2, "gift"],
+    ["Vic", 3, "founder_plus"],
+    ["Wes", 4, "founder"],
+    ["Cy", undefined, undefined],
+  ]);
+  // A refunded sale is not in the records, so the mark goes and the number stays.
+  const refunded = records.filter((r) => r.id !== "stripe:cs_1");
+  assert.deepEqual(kinds(refunded)[0], ["Una", 1, "gift"]);
+  // The kept file still says how the number was earned.
+  assert.equal(assigned.find((a) => a.key === "una").kind, "gift");
+  // Somebody else's sale under a card's name never marks that card.
+  const owners = bindCardOwners([gift("kofi:1", "Una", "2026-10", { note: "PV-AAAAAA" })]);
+  const stranger = { ...records[2], note: "PV-BBBBBB" };
+  assert.ok(!founderPlusKeys([stranger], { settings: SETTINGS, owners }).has("una"));
 });
 
 test("a WeChat or Alipay bill line sorts by the minute in its id, against Stripe's clock", () => {

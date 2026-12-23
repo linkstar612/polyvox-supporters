@@ -228,18 +228,38 @@ export function founderBlock(raw, assigned = []) {
   };
 }
 
+/** The wall keys of everybody who bought Founder+ (R-PIY.4), however they got
+ *  their number: somebody who gave before launch, or bought the Founder pack
+ *  first, keeps that number and buys Founder+ later. `records` holds no
+ *  refunded sale, so a refund takes the key out again. */
+export function founderPlusKeys(records, { settings: raw, owners = null } = {}) {
+  const settings = founderSettings(raw);
+  const keys = new Set();
+  for (const r of records ?? []) {
+    if (purchaseKind(r, settings) !== "founder_plus") continue;
+    const key = founderKey(r, { purchase: true, owners });
+    if (key) keys.add(key);
+  }
+  return keys;
+}
+
 /** The wall with `founder_no` on every card that holds a number. Matched on
  *  the card's name before any card edit renames it, so call this before
- *  `applyCardEdits`. Order is left alone: the app sorts Founders first. */
-export function applyFounderNumbers(cards, assigned = []) {
+ *  `applyCardEdits`. Order is left alone: the app sorts Founders first.
+ *  `plus` is `founderPlusKeys`. */
+export function applyFounderNumbers(cards, assigned = [], plus = new Set()) {
   const byKey = new Map((assigned ?? []).map((a) => [a.key, a]));
   return (cards ?? []).map((c) => {
-    const a = byKey.get(fold(c?.name));
+    const key = fold(c?.name);
+    const a = byKey.get(key);
     if (!a?.no) return c;
     // R-PIY.5 (D1315): the founders wall in the Polyvox world shows Founder+
-    // buyers only, so each numbered card also says which kind earned the
-    // number: gift (gave before launch), founder or founder_plus.
-    return a.kind ? { ...c, founder_no: a.no, founder_kind: a.kind } : { ...c, founder_no: a.no };
+    // buyers only, and the Lighthouse look opens for them alone
+    // (card-edit.mjs `cardProgress`), so each numbered card also says which
+    // kind of Founder it is: founder_plus for whoever bought that, else what
+    // earned the number, a gift before launch or the Founder pack.
+    const kind = plus.has(key) ? "founder_plus" : a.kind;
+    return kind ? { ...c, founder_no: a.no, founder_kind: kind } : { ...c, founder_no: a.no };
   });
 }
 

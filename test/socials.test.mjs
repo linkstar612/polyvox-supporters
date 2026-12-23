@@ -1,4 +1,4 @@
-// R-OSL.3 (D1001): social links, the 18+ box, Platinum perks and the ladder.
+// R-OSL.3 (D1001): social links, the 18+ box, Gold perks and the ladder.
 //
 // What this pins: links are built only from a listed platform's own pattern
 // and a handle that matches it, never from a typed URL; at most three, one per
@@ -29,7 +29,7 @@ test("the platform list is D1001's, in order", () => {
     ["x", "bluesky", "youtube", "twitch", "tiktok", "bilibili", "pixiv", "booth", "instagram", "vrchat"],
   );
   assert.equal(CARD_LIMITS.socials, 3);
-  assert.deepEqual(CARD_PRESETS.perk_tiers, { socials: "silver", frame: "platinum", accent_hex: "platinum" });
+  assert.deepEqual(CARD_PRESETS.perk_tiers, { socials: "silver", frame: "gold", accent_hex: "gold" });
   // The catalog the app reads carries ids and labels, never a pattern or URL.
   assert.ok(CARD_PRESETS.social_platforms.every((p) => Object.keys(p).join() === "id,label"));
 });
@@ -115,18 +115,23 @@ test("socials: three at most, one per platform, and only with the 18+ box", () =
   assert.deepEqual(checkEdit({ socials: [] }), { edit: {} });
 });
 
-test("Patron perks: a frame from the list and one #rrggbb accent", () => {
+test("Gold perks: a frame from the list and one #rrggbb accent", () => {
   assert.deepEqual(checkEdit({ frame: "aurora", accent_hex: "#A1B2C3" }).edit, {
     frame: "aurora",
     accent_hex: "#a1b2c3",
   });
   assert.deepEqual(checkEdit({ frame: "sparkle" }), { error: "invalid_field", field: "frame" });
-  // Only the frames that move need Platinum; a still one needs no band.
-  assert.deepEqual(perksBeyond({ frame: "aurora", accent_hex: "#a1b2c3" }, "gold"), [
-    { field: "frame", need: "platinum" },
-    { field: "accent_hex", need: "platinum" },
-  ]);
+  // Only the frames that move need Gold (polyvox-vrc D1434); a still one needs
+  // no band, and the Founder+ frame is no band's to open.
+  for (const frame of ["shimmer", "aurora", "lantern"]) {
+    assert.deepEqual(perksBeyond({ frame, accent_hex: "#a1b2c3" }, "silver"), [
+      { field: "frame", need: "gold" },
+      { field: "accent_hex", need: "gold" },
+    ]);
+    assert.deepEqual(perksBeyond({ frame, accent_hex: "#a1b2c3" }, "gold"), []);
+  }
   assert.deepEqual(perksBeyond({ frame: "stitched" }, "bronze"), []);
+  assert.deepEqual(perksBeyond({ frame: "beacon" }, "bronze"), []);
   assert.deepEqual(perksBeyond({ frame: "lantern", accent_hex: "#a1b2c3" }, "diamond"), []);
   for (const bad of ["red", "#fff", "#12345678", "rgb(1,2,3)", "#12345g"]) {
     assert.deepEqual(checkEdit({ accent_hex: bad }), { error: "invalid_field", field: "accent_hex" }, bad);
@@ -151,18 +156,21 @@ test("a card's band is its ladder step, and a perk above it is dropped", () => {
     rec({ name: "Ann", usd: 30, note: "PV-AAAAAA" }),
     rec({ name: "Bo", usd: 5, note: "PV-BBBBBB" }),
     rec({ name: "Cy", usd: 60, recurring: true, note: "PV-CCCCCC" }),
+    rec({ name: "Di", usd: 12, note: "PV-DDDDDD" }),
   ]);
   const by = Object.fromEntries(wall.map((c) => [c.name, c.band]));
-  assert.deepEqual(by, { Ann: "gold", Bo: "bronze", Cy: "platinum" });
+  assert.deepEqual(by, { Ann: "gold", Bo: "bronze", Cy: "platinum", Di: "silver" });
 
   const owners = new Map([
     [hashCode("PV-AAAAAA"), "ann"],
     [hashCode("PV-BBBBBB"), "bo"],
     [hashCode("PV-CCCCCC"), "cy"],
+    [hashCode("PV-DDDDDD"), "di"],
   ]);
   assert.deepEqual(ladderByCode(owners, wall), {
     [hashCode("PV-AAAAAA")]: "gold",
     [hashCode("PV-CCCCCC")]: "platinum",
+    [hashCode("PV-DDDDDD")]: "silver",
   });
 
   const ask = {
@@ -176,18 +184,21 @@ test("a card's band is its ladder step, and a perk above it is dropped", () => {
     [hashCode("PV-AAAAAA")]: ask,
     [hashCode("PV-BBBBBB")]: ask,
     [hashCode("PV-CCCCCC")]: ask,
+    [hashCode("PV-DDDDDD")]: ask,
   };
   const out = Object.fromEntries(applyCardEdits(wall, { edits, owners }).map((c) => [c.name, c]));
-  // Gold: socials yes, Platinum perks no.
-  assert.deepEqual(out.Ann.socials, [{ platform: "x", handle: "ann_vr", url: "https://x.com/ann_vr" }]);
-  assert.equal(out.Ann.frame, undefined);
-  assert.equal(out.Ann.accent_hex, undefined);
+  // Silver: socials yes, Gold perks no.
+  assert.deepEqual(out.Di.socials, [{ platform: "x", handle: "ann_vr", url: "https://x.com/ann_vr" }]);
+  assert.equal(out.Di.frame, undefined);
+  assert.equal(out.Di.accent_hex, undefined);
   // Bronze: none of them.
   assert.equal(out.Bo.socials, undefined);
-  // Platinum: all of them.
-  assert.equal(out.Cy.frame, "lantern");
-  assert.equal(out.Cy.accent_hex, "#123456");
-  assert.equal(out.Cy.socials.length, 1);
+  // Gold and Platinum: all of them.
+  for (const c of [out.Ann, out.Cy]) {
+    assert.equal(c.frame, "lantern", c.name);
+    assert.equal(c.accent_hex, "#123456", c.name);
+    assert.equal(c.socials.length, 1, c.name);
+  }
   // A stored edit missing the box loses its socials and keeps the rest.
   const noBox = { [hashCode("PV-AAAAAA")]: { socials: ask.socials, tagline: "hi" } };
   const ann = applyCardEdits(wall, { edits: noBox, owners }).find((c) => c.name === "Ann");
@@ -256,13 +267,13 @@ test("the doorman refuses socials on a Bronze card and writes nothing", async ()
   assert.equal(github.files.has("card-edits.json"), false);
 });
 
-test("the doorman refuses Platinum perks on a Silver card, and takes socials", async () => {
+test("the doorman refuses Gold perks on a Silver card, and takes socials", async () => {
   const license = await licenseText();
   const key = await codeHash(await donationCode(license));
   const github = fakeGitHub({ card_codes: [key], card_ladder: { [key]: "silver" } });
   const frame = await post({ license, frame: "aurora" }, github);
   assert.equal(frame.status, 403);
-  assert.deepEqual(frame.body, { error: "tier_required", field: "frame", need: "platinum" });
+  assert.deepEqual(frame.body, { error: "tier_required", field: "frame", need: "gold" });
   const ok = await post({ license, ...SOCIALS }, github);
   assert.equal(ok.status, 200);
   const stored = JSON.parse(github.files.get("card-edits.json")).edits[key];

@@ -25,7 +25,9 @@ function bandRank(band) {
   const b = band.trim().toUpperCase().slice(0, 2);
   return ["A1", "A2", "B1", "B2", "C1", "C2"].indexOf(b) + 1;
 }
-const TIER_RANK = { supporter: 1, patron: 2 };
+// `patron` is the Gold step's id from before 2026-12-23 (polyvox-vrc D1316),
+// and still the `tier` older app versions read on a card.
+const TIER_RANK = { supporter: 1, gold: 2, patron: 2 };
 function isUnlocked(u, p) {
   if (p.trustPlay && PLAY_KINDS.has(u.kind)) return true;
   if (p.trustCard && CARD_KINDS.has(u.kind)) return true;

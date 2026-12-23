@@ -56,7 +56,7 @@ import {
 import { CARD_PRESETS } from "./card-edit.mjs";
 import { bindCardOwners } from "./card-owners.mjs";
 import { withoutReported } from "./reports.mjs";
-import { applyFounderNumbers, assignFounders, founderBlock, heldNumbers } from "./founders.mjs";
+import { applyFounderNumbers, assignFounders, founderBlock, founderPlusKeys, heldNumbers } from "./founders.mjs";
 
 const FOUNDERS_ASSIGNED_COMMENT =
   "Every Founder number ever given (R-OXB.3), append-only. aggregate.mjs reads it, adds the next numbers for new Founders and writes it back; a run never renumbers or removes anybody. `key` is the case-folded wall name, or anon:<digest> for a Founder pack bought with no name. `kind` is gift (gave before launch), founder or founder_plus. Editing an entry by hand is how the owner corrects one (a refund, a merge).";
@@ -428,7 +428,11 @@ const founderRun = assignFounders(wallRecords, {
 });
 if (!key) console.warn("STRIPE_RESTRICTED_KEY not set. No new Founder numbers this run; existing ones kept.");
 manifest.founders = founderBlock(founderSettingsRaw, founderRun.assigned);
-manifest.supporters = applyFounderNumbers(manifest.supporters, founderRun.assigned);
+manifest.supporters = applyFounderNumbers(
+  manifest.supporters,
+  founderRun.assigned,
+  founderPlusKeys(wallRecords, { settings: founderSettingsRaw, owners: cardOwners }),
+);
 await writeFile(
   "founders-assigned.json",
   `${JSON.stringify(

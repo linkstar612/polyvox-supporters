@@ -184,13 +184,13 @@ the wall publishes only links built this way. Socials need the 18+ box
 (`adult: true`): the supporter says they are 18 or older before their links
 go up.
 
-Platinum cards can also wear a moving frame (`shimmer`, `aurora`, `lantern`)
+Gold cards can also wear a moving frame (`shimmer`, `aurora`, `lantern`)
 and one custom accent color (`accent_hex`, `#rrggbb`).
 
 Who may set what follows the card's band, Bronze to Diamond (`ladder.mjs`).
-Socials need Silver; a moving frame and the custom accent need Platinum
-(`PERK_TIERS` in `card-edit.mjs`), and Platinum and up is the catalog's
-Patron step. The aggregator publishes each editable card's band above Bronze
+Socials need Silver; a moving frame and the custom accent need Gold
+(`PERK_TIERS` in `card-edit.mjs`), and Gold and up is the catalog's
+Gold step (its id was `patron` until 2026-12-23). The aggregator publishes each editable card's band above Bronze
 as `manifest.card_ladder` (keyed like `card_codes`), the doorman refuses a
 perk above it with `tier_required` before writing anything, and
 `applyCardEdits` drops it again.
@@ -262,8 +262,11 @@ unchanged; `card_presets.backgrounds` is derived from the catalog), `motif` and
 (`{ langs: [{code, band}], heard_h, spoken_h, streak }`), shape-checked against
 the catalog's `stats` limits as `invalid_field:stats`; its numbers are the
 owner's app's word. A backdrop, motif or frame with a tier or Founder unlock
-(`founders_night`, `gilt`, `lattice`, the Patron frames) is dropped by the
-aggregator like a plate the card has not earned.
+(`founders_night`, `gilt`, `lattice`, the moving frames) is dropped by the
+aggregator like a plate the card has not earned. The Lighthouse look (the
+`beacon` frame and nameplate, the word `w.lighthouse_keeper`) and the
+`lantern_wave` emblem need a card whose `founder_kind` is `founder_plus`: its
+owner bought Founder+, whatever earned the card its number.
 
 ## One-time setup
 

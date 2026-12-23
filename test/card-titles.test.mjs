@@ -245,7 +245,7 @@ test("a tier or Founder motif, frame or emblem the owner has not met is refused"
   assert.deepEqual(refused({ motif: "lattice" }, supporter), { error: "title_refused", field: "locked:lattice" });
   assert.equal(refused({ motif: "lattice" }, patron).error, undefined);
   assert.equal(refused({ motif: "rivets" }, supporter).error, undefined);
-  // The moving Platinum and Patron frames keep their patron unlock.
+  // The moving frames open at the Gold step; `patron` is its old id.
   for (const f of ["shimmer", "aurora", "lantern"]) {
     assert.deepEqual(refused({ frame: f }, supporter), { error: "title_refused", field: `locked:${f}` });
     assert.equal(refused({ frame: f }, patron).error, undefined);
@@ -260,6 +260,27 @@ test("a tier or Founder motif, frame or emblem the owner has not met is refused"
   }
   // The doorman leaves the card's tier and Founder number to the aggregator.
   assert.equal(checkEdit({ frame: "gilt", motif: "lattice", background: "founders_night" }).error, undefined);
+});
+
+test("the Lighthouse look is worn by a Founder+ card and by no other (polyvox-vrc R-PIY.4)", () => {
+  const look = {
+    frame: "beacon",
+    plate: "beacon",
+    emblem: "lantern_wave",
+    title: title(["p.quality_role", "w.curious", "w.lighthouse_keeper"]),
+  };
+  const worn = (card) => {
+    const owners = new Map([[hashCode("PV-AAAAAA"), "mei"]]);
+    const [c] = applyCardEdits([{ name: "Mei", ...card }], { edits: { [hashCode("PV-AAAAAA")]: look }, owners });
+    return Object.keys(look).filter((f) => f in c);
+  };
+  assert.deepEqual(worn({ band: "gold", founder_no: 1, founder_kind: "founder_plus" }), Object.keys(look));
+  for (const kind of ["gift", "founder", undefined]) {
+    assert.deepEqual(worn({ band: "diamond", founder_no: 1, founder_kind: kind }), [], String(kind));
+  }
+  assert.deepEqual(worn({ band: "diamond" }), []);
+  // The title no longer says Patron in any language's catalog.
+  assert.ok(!/patron/i.test(CARD_FORMS.en.words["w.patron"].t ?? JSON.stringify(CARD_FORMS.en.words["w.patron"])));
 });
 
 test("the stats strip is shape-checked against the catalog's limits", () => {
