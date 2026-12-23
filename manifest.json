@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-23T02:55:27.007Z",
+  "updated_at": "2026-12-23T06:19:33.502Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -804,12 +804,15 @@
       },
       {
         "id": "lantern"
+      },
+      {
+        "id": "beacon"
       }
     ],
     "perk_tiers": {
       "socials": "silver",
-      "frame": "platinum",
-      "accent_hex": "platinum"
+      "frame": "gold",
+      "accent_hex": "gold"
     }
   },
   "founders": {
