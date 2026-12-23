@@ -173,7 +173,27 @@ To revert a card, add its name (as paid or as edited) or its key to
 `overrides.json` -> `card_edit_reverts`. The supporter can clear their own
 edit with `{"clear": true}`.
 
-## Social links, Platinum looks and the band ladder (R-OSL.3, D1001)
+## A Supporter Pass on a card (R-PIY.8)
+
+A pass is a purchase and no gift, so it adds nothing to a card's band. While it
+runs it opens the looks its level promises: Silver the social links, Gold and
+Platinum the moving frames and the custom accent as well.
+
+The app sends the pass's own license (`pass`) with the edit. The doorman checks
+the payment server's signature, the last day, and that it was issued to the
+same machine as the app license beside it (`pass.mjs`), then drops it. A pass
+that fails any of these reads as no pass. `card-edits.json` keeps
+`pass: { level, until, since, at }` with the edit: `until` is the pass's last
+day, and the first aggregator run after it takes the look off again. The app
+sends `{"renew": true, "pass": ...}` when a pass renews, and the same without a
+pass when one was refunded.
+
+Somebody who never gave can save a card too, under a name nobody on the wall
+wears. It goes after the givers as a Bronze card (`passCards` in `cards.mjs`),
+stays without the look when the pass ends, and its key is in
+`manifest.pass_codes` so its owner can edit it again.
+
+## Social links, moving frames and the band ladder (R-OSL.3, D1001)
 
 A card can list up to three social links, one per platform, from a fixed
 list: X, Bluesky, YouTube, Twitch, TikTok, Bilibili, pixiv, BOOTH, Instagram
@@ -190,8 +210,9 @@ and one custom accent color (`accent_hex`, `#rrggbb`).
 Who may set what follows the card's band, Bronze to Diamond (`ladder.mjs`).
 Socials need Silver; a moving frame and the custom accent need Gold
 (`PERK_TIERS` in `card-edit.mjs`), and Gold and up is the catalog's
-Gold step (its id was `patron` until 2026-12-23). The aggregator publishes each editable card's band above Bronze
-as `manifest.card_ladder` (keyed like `card_codes`), the doorman refuses a
+Gold step (its id was `patron` until 2026-12-23). A live pass counts as its
+level's band where that is higher (above). The aggregator publishes each
+editable card's band above Bronze as `manifest.card_ladder` (keyed like `card_codes`), the doorman refuses a
 perk above it with `tier_required` before writing anything, and
 `applyCardEdits` drops it again.
 

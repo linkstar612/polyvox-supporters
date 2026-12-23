@@ -25,6 +25,8 @@
 // race a hand edit there.
 
 import { CARD_EDIT_INTERVAL_S, checkEdit, perksBeyond } from "../card-edit.mjs";
+import { ladderReaches } from "../ladder.mjs";
+import { PASS_KEYS_HEX, betterPass, dayOf, readPass } from "../pass.mjs";
 
 /// The two Ed25519 public keys every shipped build verifies against
 /// (crates/polyvox-license/src/lib.rs, PUBLIC_KEY_HEX then MINT_PUBLIC_KEY_HEX).
@@ -176,8 +178,23 @@ export async function readRepoJson(env, path) {
 
 // --- The route -----------------------------------------------------------------
 
-/** `POST /card`. `now` is injectable for the tests. */
-export async function handleCard(request, env, { now = Date.now(), keys } = {}) {
+const fold = (s) => String(s ?? "").trim().toLowerCase();
+
+/// Every name the wall already wears.
+const wallNames = (manifest) =>
+  new Set(["supporters", "testers", "developers"].flatMap((k) => manifest?.[k] ?? []).map((c) => fold(c?.name)));
+
+/// Whether a stored edit is a card at all: a cleared one keeps only its time.
+const wears = (edit) => Object.keys(edit ?? {}).some((k) => k !== "at");
+
+/** `POST /card`. `now` is injectable for the tests.
+ *
+ *  R-PIY.8: the body may carry `pass`, the license of a live Supporter Pass
+ *  (pass.mjs). It opens its level's looks on this card, and a card for a
+ *  holder who has given nothing. `renew: true` changes the stored pass and
+ *  nothing else: the app sends it when a pass renews, and without a pass when
+ *  one was refunded. */
+export async function handleCard(request, env, { now = Date.now(), keys, passKeys } = {}) {
   const text = await request.text();
   if (text.length > MAX_BODY_BYTES) return json({ error: "too_large" }, 413);
   let body;
@@ -190,7 +207,8 @@ export async function handleCard(request, env, { now = Date.now(), keys } = {}) 
 
   // Fields first: free to check, and a refusal here costs no signature check.
   const clear = body.clear === true;
-  const checked = clear ? { edit: {} } : checkEdit(body);
+  const renew = !clear && body.renew === true;
+  const checked = clear || renew ? { edit: {} } : checkEdit(body);
   if (checked.error) return json(checked, 400);
 
   // The proof. Every refusal here is 403, so a prober cannot tell a forged
@@ -216,13 +234,19 @@ export async function handleCard(request, env, { now = Date.now(), keys } = {}) 
     return json({ error: "license_not_machine_bound" }, 403);
   }
   const key = await codeHash(await donationCode(fileText));
+  // A pass that is forged, ended or another machine's reads as no pass: the
+  // edit then opens what the card's gifts open.
+  const pass = await readPass(body.pass, { hwidHash: signed.hwid_hash, now, keys: passKeys ?? PASS_KEYS_HEX.map(hexBytes) });
 
   // Nothing above touched GitHub, so a prober spends none of the token.
   if (!env.GH_TOKEN || !env.GH_REPO) return json({ error: "not_configured" }, 503);
 
   const manifest = await readRepoJson(env, MANIFEST_PATH);
   if (manifest.failed) return json({ error: "upstream" }, 502);
-  if (!(manifest.data?.card_codes ?? []).includes(key)) return json({ error: "no_card" }, 403);
+  // A card is owned through a gift, or kept from a pass (`manifest.pass_codes`).
+  const given = (manifest.data?.card_codes ?? []).includes(key);
+  const owns = given || (manifest.data?.pass_codes ?? []).includes(key);
+  if (!owns && !pass && !clear && !renew) return json({ error: "no_card" }, 403);
 
   // R-PKT.3: only a developer's install may pick the band its card wears. A
   // supporter's band is what they gave, so an edit that names one is refused.
@@ -231,9 +255,11 @@ export async function handleCard(request, env, { now = Date.now(), keys } = {}) 
   }
 
   // R-OSL.3 (D1001): socials need Silver, a moving frame and a custom accent
-  // need Platinum. The band is the aggregator's (`manifest.card_ladder`,
-  // absent meaning Bronze), so it moves with payments and never with the app.
-  const ladder = manifest.data?.card_ladder?.[key] ?? "bronze";
+  // need Gold. The band is the aggregator's (`manifest.card_ladder`, absent
+  // meaning Bronze), so it moves with payments and never with the app. A live
+  // pass counts as its level's band where that is higher.
+  const band = manifest.data?.card_ladder?.[key] ?? "bronze";
+  const ladder = pass && ladderReaches(pass.level, band) ? pass.level : band;
   const beyond = perksBeyond(checked.edit, ladder)[0];
   if (beyond) return json({ error: "tier_required", field: beyond.field, need: beyond.need }, 403);
 
@@ -244,17 +270,40 @@ export async function handleCard(request, env, { now = Date.now(), keys } = {}) 
     const file = await readRepoJson(env, EDITS_PATH);
     if (file.failed) return json({ error: "upstream" }, 502);
     const edits = { ...(file.data?.edits ?? {}) };
-    const last = Date.parse(edits[key]?.at ?? "");
+    const stored = edits[key];
+    if (!owns && !pass && !stored) return json({ error: "no_card" }, 403);
+    // The renewal runs on its own clock (`pass.at`), so it never makes the
+    // owner wait to edit their card.
+    if (renew && (!wears(stored) || (pass ? !betterPass(stored.pass, pass, dayOf(now)) : !stored.pass))) {
+      return json({ ok: true, key, edit: stored ?? {} });
+    }
+    // A card with no gift behind it has only the name its owner types, and may
+    // not take one the wall already wears.
+    if (!given && !clear && !renew) {
+      const name = fold(checked.edit.name);
+      if (!name || (name !== fold(stored?.name) && wallNames(manifest.data).has(name))) {
+        return json({ error: "invalid_field", field: "name" }, 400);
+      }
+    }
+    const last = Date.parse((renew ? stored.pass?.at : stored?.at) ?? "");
     const wait = Number.isNaN(last) ? 0 : Math.ceil(CARD_EDIT_INTERVAL_S - (now - last) / 1000);
     if (wait > 0) {
       return json({ error: "rate_limited", retry_after: wait }, 429, { "retry-after": String(wait) });
     }
     const at = new Date(now).toISOString();
+    // The month this card first had a pass, which is what the wall says it has
+    // been there since when no gift came before it.
+    const held = pass && { ...pass, since: stored?.pass?.since ?? at.slice(0, 7), at };
     if (clear) {
       // Kept as an empty edit with its time, so clearing is rate-limited too.
       edits[key] = { at };
+    } else if (renew) {
+      const { pass: _, ...rest } = stored;
+      edits[key] = held ? { ...rest, pass: held } : rest;
     } else {
-      edits[key] = { ...checked.edit, at };
+      // An ended pass stays, so a card that only a pass opened stays too.
+      const kept = held ?? stored?.pass;
+      edits[key] = { ...checked.edit, at, ...(kept ? { pass: kept } : {}) };
     }
     const sorted = Object.fromEntries(Object.entries(edits).sort(([a], [b]) => a.localeCompare(b)));
     const content = `${JSON.stringify({ _comment: EDITS_COMMENT, edits: sorted }, null, 2)}\n`;
@@ -262,7 +311,11 @@ export async function handleCard(request, env, { now = Date.now(), keys } = {}) 
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        message: clear ? "card: a supporter cleared their card edit" : "card: a supporter edited their card",
+        message: clear
+          ? "card: a supporter cleared their card edit"
+          : renew
+            ? "card: a supporter's pass changed"
+            : "card: a supporter edited their card",
         content: toB64Utf8(content),
         ...(file.sha ? { sha: file.sha } : {}),
       }),

@@ -30,6 +30,7 @@ import { CARD_CATALOG, CARD_FORMS } from "./card-catalog.mjs";
 import { DOORMAN_PROGRESS, cardProgress, checkEdit, lookShape, perksBeyond, socialUrl } from "./card-edit.mjs";
 import { checkLook } from "./card-titles.mjs";
 import { LADDER } from "./ladder.mjs";
+import { livePass } from "./pass.mjs";
 
 /// Every trophy the wall can show. `color` is the trophy's own, not the card's.
 /// Ids are permanent: unlock rows and installed apps key on them, so a trophy
@@ -512,28 +513,74 @@ const LOOK_FIELDS = ["motif", "frame", "plate", "emblem", "stamps", "title", "st
 /// display name changes what the card reads and nothing that is keyed on the
 /// name. A display name another card already uses is ignored. Returns new
 /// cards; the input is never mutated.
-export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts = [] } = {}) {
+///
+/// R-PIY.8: an edit saved with a Supporter Pass that is still live on `today`
+/// (`YYYY-MM-DD`, UTC) wears what the pass's level opens. The card's own band
+/// is untouched, so the look goes on the run after the pass ends.
+export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts = [], today = "" } = {}) {
   const struck = new Set((reverts ?? []).map((r) => fold(r)));
   const byOwner = new Map();
   for (const [hash, raw] of Object.entries(edits ?? {})) {
     const owner = owners.get(hash);
     if (!owner || struck.has(fold(hash))) continue;
-    byOwner.set(owner, storedEdit(raw));
+    byOwner.set(owner, { ...storedEdit(raw), pass: livePass(raw?.pass, today) });
   }
   if (!byOwner.size) return cards ?? [];
   const taken = new Set((cards ?? []).map((c) => fold(c?.name)));
   return (cards ?? []).map((c) => {
     const key = fold(c?.name);
-    const { edit, look } = byOwner.get(key) ?? {};
+    const { edit, look, pass } = byOwner.get(key) ?? {};
     if (!edit || struck.has(key) || (edit.name && struck.has(fold(edit.name)))) return c;
     const out = { ...c };
     if (edit.name && (fold(edit.name) === key || !taken.has(fold(edit.name)))) {
       out.name = edit.name;
       taken.add(fold(edit.name));
     }
-    wear(out, { edit, look }, { progress: cardProgress(c), band: c?.band });
+    const opens = pass ? { ...c, band: higherBand(c?.band, pass) } : c;
+    wear(out, { edit, look }, { progress: cardProgress(opens), band: opens?.band });
     return out;
   });
+}
+
+/// R-PIY.8: the cards of people who hold or held a Supporter Pass and never
+/// gave, `[{ hash, card }]`, for the end of the wall. Nobody is here without
+/// having saved a card: the doorman writes `pass` only onto an edit its owner
+/// sent. The card starts as the plainest one on the wall (a pass is no gift,
+/// so it has no total, band or trophy of its own) under the name its owner
+/// typed, and `applyCardEdits` puts the look on. It stays when the pass ends,
+/// without the look. A name somebody else wears leaves it out, and so does one
+/// of the owner's `reverts`: here the typed name is all there is to undo.
+export function passCards(edits = {}, { owners = new Map(), skip = [], cards = [], names = [], reverts = [] } = {}) {
+  const struck = new Set((reverts ?? []).map((r) => fold(r)));
+  const taken = new Set([...(cards ?? []).map((c) => c?.name), ...names].map(fold));
+  const out = [];
+  const rows = Object.entries(edits ?? {}).filter(
+    ([hash, e]) => e?.pass && !owners.has(hash) && !skip.includes(hash) && !struck.has(fold(hash)),
+  );
+  rows.sort(([a, x], [b, y]) => String(x.pass.since).localeCompare(String(y.pass.since)) || a.localeCompare(b));
+  for (const [hash, raw] of rows) {
+    const { name } = checkEdit({ name: raw.name }).edit ?? {};
+    if (!name || taken.has(fold(name)) || struck.has(fold(name))) continue;
+    taken.add(fold(name));
+    out.push({
+      hash,
+      card: {
+        name,
+        tier: "supporter",
+        since: /^\d{4}-\d{2}$/.test(raw.pass.since ?? "") ? raw.pass.since : "",
+        link: "",
+        permanent: false,
+        platform: "",
+        rails: [],
+        level: 1,
+        place: (cards ?? []).length + out.length + 1,
+        band: BANDS[0].id,
+        badges: [],
+        months: {},
+      },
+    });
+  }
+  return out;
 }
 
 /// One stored edit, checked again field by field, so one bad value drops that

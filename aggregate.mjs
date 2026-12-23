@@ -51,6 +51,7 @@ import {
   cardCodes,
   developerCards,
   ladderByCode,
+  passCards,
   readDevelopers,
 } from "./cards.mjs";
 import { CARD_PRESETS } from "./card-edit.mjs";
@@ -482,11 +483,23 @@ manifest.card_ladder = {
   ...Object.fromEntries(developerCodes.map((c) => [c, "diamond"])),
 };
 const cardEdits = await read("card-edits.json", { edits: {} });
-const paidWall = manifest.supporters;
+// R-PIY.8: a card saved with a Supporter Pass by somebody who never gave goes
+// after the givers. `pass_codes` lets the doorman take its next edit.
+const passWall = passCards(cardEdits.edits ?? {}, {
+  owners,
+  skip: developerCodes,
+  cards: manifest.supporters,
+  names: [...(manifest.testers ?? []), ...developers].map((c) => c.name),
+  reverts: overrides.card_edit_reverts ?? [],
+});
+for (const { hash, card } of passWall) owners.set(hash, card.name.trim().toLowerCase());
+manifest.pass_codes = passWall.map((p) => p.hash).sort();
+const paidWall = [...manifest.supporters, ...passWall.map((p) => p.card)];
 manifest.supporters = applyCardEdits(paidWall, {
   edits: cardEdits.edits ?? {},
   owners,
   reverts: overrides.card_edit_reverts ?? [],
+  today: new Date().toISOString().slice(0, 10),
 });
 
 // R-OSL.3 (D1001): a reported card is off the wall until the owner reviews it
