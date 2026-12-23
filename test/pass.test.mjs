@@ -100,6 +100,20 @@ test("a live Gold pass opens the moving frame and the custom accent, and nothing
   assert.deepEqual((await post(wallRepo(), LOOK)).body, { error: "no_card" });
 });
 
+test("the answer names the looks only the pass opened, and no other", async () => {
+  const pass = await passText();
+  const links = { socials: [{ platform: "x", handle: "mina" }], adult: true };
+  // `w.patron` is the Gold Supporter title's word; the others need no pass.
+  const title = { clauses: [{ pattern: "p.quality_role", words: ["w.curious", "w.patron"] }] };
+  const body = { ...LOOK, ...links, title, background: "harbor", motif: "waves", pass };
+  const bronze = await post(wallRepo({ manifest: { card_codes: [APP.key] } }), body);
+  assert.deepEqual(bronze.body.by_pass, ["accent_hex", "frame", "socials", "title"]);
+  const silver = await post(wallRepo({ manifest: { card_codes: [APP.key], card_ladder: { [APP.key]: "silver" } } }), body);
+  assert.deepEqual(silver.body.by_pass, ["accent_hex", "frame", "title"]);
+  const gold = await post(wallRepo({ manifest: { card_codes: [APP.key], card_ladder: { [APP.key]: "gold" } } }), body);
+  assert.deepEqual([gold.status, gold.body.by_pass], [200, undefined], "gifts opened all of it");
+});
+
 test("a Silver pass opens the links and not the frame", async () => {
   const pass = await passText({ level: 1 });
   const links = { name: "Mina", socials: [{ platform: "x", handle: "mina" }], adult: true };

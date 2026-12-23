@@ -24,7 +24,7 @@
 // `card_edit_reverts`. The Worker never writes overrides.json, so it can never
 // race a hand edit there.
 
-import { CARD_EDIT_INTERVAL_S, checkEdit, perksBeyond } from "../card-edit.mjs";
+import { CARD_EDIT_INTERVAL_S, checkEdit, openedByPass, perksBeyond } from "../card-edit.mjs";
 import { ladderReaches } from "../ladder.mjs";
 import { PASS_KEYS_HEX, readPass } from "../pass.mjs";
 
@@ -262,6 +262,7 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
   const ladder = pass && ladderReaches(pass.level, band) ? pass.level : band;
   const beyond = perksBeyond(checked.edit, ladder)[0];
   if (beyond) return json({ error: "tier_required", field: beyond.field, need: beyond.need }, 403);
+  const byPass = ladder === band ? {} : { by_pass: openedByPass(checked.edit, band, ladder) };
 
   // Read, change, write with the blob sha; a 409 or 422 means somebody else
   // wrote first, so read again. The rate limit lives in the same file, which
@@ -318,7 +319,7 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
         ...(file.sha ? { sha: file.sha } : {}),
       }),
     });
-    if (put.ok) return json({ ok: true, key, edit: edits[key] });
+    if (put.ok) return json({ ok: true, key, edit: edits[key], ...(renew ? {} : byPass) });
     if (put.status !== 409 && put.status !== 422) return json({ error: "upstream" }, 502);
   }
   return json({ error: "upstream" }, 502);

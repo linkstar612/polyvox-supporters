@@ -449,6 +449,19 @@ export function checkEdit(body = {}, { progress = DOORMAN_PROGRESS } = {}) {
   return { edit };
 }
 
+/** R-PIY.8: the fields of an edit that a card of `band` wears only because of
+ *  a pass that opens `pass`'s band. The app keeps the list, so a card it draws
+ *  itself (its editor, the Polyvox world) loses them when the pass ends, as the
+ *  wall does. A Founder or trophy unlock is shut under both and is not listed:
+ *  no pass opens it. */
+export function openedByPass(edit, band, pass) {
+  const shut = (field, at) => checkLook(CARD_CATALOG, CARD_FORMS, { [field]: edit[field] }, cardProgress({ band: at }));
+  const look = ["background", "motif", "frame", "plate", "emblem", "stamps", "title"]
+    .filter((f) => edit?.[f] !== undefined)
+    .filter((f) => shut(f, band) && !shut(f, pass));
+  return [...new Set([...perksBeyond(edit, band).map((p) => p.field), ...look])].sort();
+}
+
 /** The perks an edit asks for that `ladder` does not reach, in field order.
  *  `reaches(ladder, need)` is ladder.mjs's `ladderReaches`. A still frame
  *  needs no band, so only a moving one counts. */

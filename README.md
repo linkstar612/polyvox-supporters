@@ -184,7 +184,9 @@ the payment server's signature, the last day, and that it was issued to the
 same machine as the app license beside it (`pass.mjs`), then drops it. A pass
 that fails any of these reads as no pass. `card-edits.json` keeps
 `pass: { level, until, since, at }` with the edit: `until` is the pass's last
-day, and the first aggregator run after it takes the look off again. The app
+day, and the first aggregator run after it takes the look off again. The
+answer's `by_pass` names the fields gifts alone would not have opened, which the
+app takes off the cards it draws itself when the pass ends. The app
 sends `{"renew": true, "pass": ...}` with the best pass it still holds when one
 renews or was refunded, and leaves `pass` out when it holds none.
 
