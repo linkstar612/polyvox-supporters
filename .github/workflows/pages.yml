@@ -6,6 +6,9 @@ name: wall-list
 #
 # Its own workflow on purpose: `aggregate` keeps one run waiting and drops an
 # older one, so a longer run there could cost a donation.
+#
+# It skips itself while this repo has no Pages site. To start it: Settings,
+# Pages, Source "GitHub Actions". The next rebuild then puts the list there.
 on:
   workflow_run:
     workflows: [aggregate-supporters]
@@ -26,6 +29,7 @@ concurrency:
 
 jobs:
   publish:
+    if: github.event.repository.has_pages
     runs-on: ubuntu-latest
     environment:
       name: github-pages

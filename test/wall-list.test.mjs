@@ -12,6 +12,10 @@ test("only manifest.json goes to GitHub Pages", () => {
   assert.match(yml, /uses: actions\/upload-pages-artifact@v\d+\n\s+with:\n\s+path: site\n/);
 });
 
+test("it stays quiet while the repo has no Pages site", () => {
+  assert.match(read("pages.yml"), /^    if: github\.event\.repository\.has_pages$/m);
+});
+
 test("it follows the rebuild and never holds a donation up", () => {
   const [name] = read("aggregate.yml").match(/(?<=^name: ).+$/m);
   assert.ok(read("pages.yml").includes(`workflows: [${name}]`), name);
