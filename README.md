@@ -358,6 +358,11 @@ rail and applies the ledger and overrides. Nothing breaks.
 https://raw.githubusercontent.com/linkstar612/polyvox-supporters/main/manifest.json
 ```
 
+The founders wall in the Polyvox world reads a copy of that one file at
+`https://linkstar612.github.io/polyvox-supporters/manifest.json`, since VRChat
+loads text from `*.github.io` and not from the address above. The `wall-list`
+workflow puts it there after every rebuild that changed it.
+
 For testing without a rebuild, launch the app with
 `POLYVOX_SUPPORTERS_MANIFEST_URL=<that URL>`.
 

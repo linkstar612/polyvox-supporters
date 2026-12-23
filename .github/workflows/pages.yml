@@ -1,0 +1,50 @@
+name: wall-list
+
+# The founders wall in the Polyvox world reads manifest.json. VRChat only loads
+# text from hosts it trusts: *.github.io is one, raw.githubusercontent.com is
+# not. So that one file, and nothing else in this repo, goes to GitHub Pages.
+#
+# Its own workflow on purpose: `aggregate` keeps one run waiting and drops an
+# older one, so a longer run there could cost a donation.
+on:
+  workflow_run:
+    workflows: [aggregate-supporters]
+    types: [completed]
+  push:
+    branches: [main]
+    paths: [.github/workflows/pages.yml]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: wall-list
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - id: list
+        run: |
+          mkdir site
+          cp manifest.json site/
+          if curl -sf https://linkstar612.github.io/polyvox-supporters/manifest.json | cmp -s - manifest.json; then
+            echo "The live list is this one already."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.list.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - if: steps.list.outputs.changed == 'true'
+        uses: actions/deploy-pages@v5
