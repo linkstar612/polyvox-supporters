@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { CARD_EDIT_INTERVAL_S } from "../card-edit.mjs";
 import { applyCardEdits, passCards } from "../cards.mjs";
-import { betterPass, livePass, machineCodeOf, readPass } from "../pass.mjs";
+import { livePass, machineCodeOf, readPass } from "../pass.mjs";
 import { canonicalBodyOfSigned, codeHash, donationCode, handleCard } from "../worker/card-route.js";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
@@ -126,12 +126,19 @@ test("a pass opens nothing when it ended, is another machine's, is forged or has
 test("a card with no gift behind it needs a name nobody on the wall wears", async () => {
   const pass = await passText();
   const manifest = { supporters: [{ name: "Aki" }], testers: [{ name: "Bo" }] };
-  for (const name of ["", "aki", " BO "]) {
-    assert.deepEqual((await post(wallRepo({ manifest }), { ...LOOK, name, pass })).body, { error: "invalid_field", field: "name" });
+  for (const [name, error] of [["", "name_needed"], ["aki", "name_taken"], [" BO ", "name_taken"]]) {
+    assert.deepEqual((await post(wallRepo({ manifest }), { ...LOOK, name, pass })).body, { error });
   }
   // Its own name, on its own card, is not somebody else's.
   const own = { manifest: { supporters: [{ name: "Mina" }], pass_codes: [APP.key] }, edits: { [APP.key]: { name: "Mina", at: "2026-12-01T00:00:00Z" } } };
   assert.equal((await post(wallRepo(own), { ...LOOK, pass })).status, 200);
+});
+
+test("a refunded Gold pass beside a live Silver one leaves the Silver one", async () => {
+  const repo = wallRepo();
+  await post(repo, { ...LOOK, pass: await passText() });
+  await post(repo, { renew: true, pass: await passText({ level: 1, until: "2027-01-10" }) }, LATER);
+  assert.deepEqual([repo.stored().pass.level, repo.stored().pass.until], ["silver", "2027-01-10"]);
 });
 
 test("a renewal moves the last day, a refund takes the pass off, and neither touches the card", async () => {
@@ -203,8 +210,4 @@ test("the pass helpers read days and levels plainly", async () => {
   assert.equal(await readPass(undefined, { hwidHash: HWID, now: NOW, keys: [passKey.raw] }), null);
   assert.equal(livePass({ level: "gold", until: "soon" }, "2026-12-23"), null);
   assert.equal(livePass({ level: "crown", until: "2027-01-20" }, "2026-12-23"), null);
-  const [silver, gold] = [{ level: "silver", until: "2027-03-01" }, { level: "gold", until: "2027-01-20" }];
-  assert.ok(!betterPass(gold, silver, "2026-12-23"), "Gold still runs");
-  assert.ok(betterPass(gold, silver, "2027-01-21"), "Gold ended, Silver runs on");
-  assert.ok(betterPass(silver, gold, "2026-12-23"));
 });

@@ -26,7 +26,7 @@
 
 import { CARD_EDIT_INTERVAL_S, checkEdit, perksBeyond } from "../card-edit.mjs";
 import { ladderReaches } from "../ladder.mjs";
-import { PASS_KEYS_HEX, betterPass, dayOf, readPass } from "../pass.mjs";
+import { PASS_KEYS_HEX, readPass } from "../pass.mjs";
 
 /// The two Ed25519 public keys every shipped build verifies against
 /// (crates/polyvox-license/src/lib.rs, PUBLIC_KEY_HEX then MINT_PUBLIC_KEY_HEX).
@@ -192,8 +192,8 @@ const wears = (edit) => Object.keys(edit ?? {}).some((k) => k !== "at");
  *  R-PIY.8: the body may carry `pass`, the license of a live Supporter Pass
  *  (pass.mjs). It opens its level's looks on this card, and a card for a
  *  holder who has given nothing. `renew: true` changes the stored pass and
- *  nothing else: the app sends it when a pass renews, and without a pass when
- *  one was refunded. */
+ *  nothing else: the app sends it, with the best pass it still holds, when one
+ *  renews or was refunded. */
 export async function handleCard(request, env, { now = Date.now(), keys, passKeys } = {}) {
   const text = await request.text();
   if (text.length > MAX_BODY_BYTES) return json({ error: "too_large" }, 413);
@@ -274,16 +274,14 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
     if (!owns && !pass && !stored) return json({ error: "no_card" }, 403);
     // The renewal runs on its own clock (`pass.at`), so it never makes the
     // owner wait to edit their card.
-    if (renew && (!wears(stored) || (pass ? !betterPass(stored.pass, pass, dayOf(now)) : !stored.pass))) {
-      return json({ ok: true, key, edit: stored ?? {} });
-    }
+    const same = pass?.level === stored?.pass?.level && pass?.until === stored?.pass?.until;
+    if (renew && (!wears(stored) || same)) return json({ ok: true, key, edit: stored ?? {} });
     // A card with no gift behind it has only the name its owner types, and may
     // not take one the wall already wears.
     if (!given && !clear && !renew) {
       const name = fold(checked.edit.name);
-      if (!name || (name !== fold(stored?.name) && wallNames(manifest.data).has(name))) {
-        return json({ error: "invalid_field", field: "name" }, 400);
-      }
+      if (!name) return json({ error: "name_needed" }, 400);
+      if (name !== fold(stored?.name) && wallNames(manifest.data).has(name)) return json({ error: "name_taken" }, 400);
     }
     const last = Date.parse((renew ? stored.pass?.at : stored?.at) ?? "");
     const wait = Number.isNaN(last) ? 0 : Math.ceil(CARD_EDIT_INTERVAL_S - (now - last) / 1000);

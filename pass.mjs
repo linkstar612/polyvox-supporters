@@ -14,7 +14,7 @@
 //
 // No Node-only imports: the Worker bundles this file as it is.
 
-import { LADDER, ladderReaches } from "./ladder.mjs";
+import { LADDER } from "./ladder.mjs";
 
 /// The payment server's license keys, public halves only
 /// (polyvox-vrc `themes/store.rs` STORE_LICENSE_KEYS_HEX).
@@ -87,12 +87,4 @@ export function livePass(pass, today) {
   const level = pass?.level;
   if (!LADDER.includes(level) || !DAY.test(pass.until ?? "") || pass.until < today) return null;
   return level;
-}
-
-/** Whether `next` should replace the stored `prev`: `prev` has ended, or
- *  `next` opens more, or as much for longer. */
-export function betterPass(prev, next, today) {
-  const had = livePass(prev, today);
-  if (!had) return true;
-  return next.level === had ? next.until > prev.until : ladderReaches(next.level, had);
 }

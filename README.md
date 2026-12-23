@@ -185,11 +185,11 @@ same machine as the app license beside it (`pass.mjs`), then drops it. A pass
 that fails any of these reads as no pass. `card-edits.json` keeps
 `pass: { level, until, since, at }` with the edit: `until` is the pass's last
 day, and the first aggregator run after it takes the look off again. The app
-sends `{"renew": true, "pass": ...}` when a pass renews, and the same without a
-pass when one was refunded.
+sends `{"renew": true, "pass": ...}` with the best pass it still holds when one
+renews or was refunded, and leaves `pass` out when it holds none.
 
 Somebody who never gave can save a card too, under a name nobody on the wall
-wears. It goes after the givers as a Bronze card (`passCards` in `cards.mjs`),
+wears (`name_needed`, `name_taken`). It goes after the givers as a Bronze card (`passCards` in `cards.mjs`),
 stays without the look when the pass ends, and its key is in
 `manifest.pass_codes` so its owner can edit it again.
 
