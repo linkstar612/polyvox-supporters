@@ -4,12 +4,13 @@
 // and its seller pages never name a digital buyer: an order shows only an
 // identification code. So the shop's own mail is the whole rail. Each
 // "Someone placed an order on your shop (Order Number: N) [BOOTH]" mail with a
-// total above 0 JPY becomes `booth:<N>`, anonymous, and goes to
+// total above 0 JPY becomes `booth:<id>`, anonymous, and goes to
 // ledger-append.mjs, which validates, dedupes on `id` and writes. Nothing is
 // duplicated here.
 //
-//   node booth-record.mjs --mbox <file> [--state <in.json>] [--next-state <out.json>] [--goal living] [--dry-run]
-//   node booth-record.mjs <message.eml> ... [--goal living] [--dry-run]
+//   node booth-record.mjs --mbox <file> [--id-key <file>] [--state <in.json>] [--next-state <out.json>] [--goal living] [--dry-run]
+//   node booth-record.mjs <message.eml> ... [--id-key <file>] [--goal living] [--dry-run]
+//   node booth-record.mjs --id-of <N> --id-key <file>
 //
 // Run it from the folder whose ledger.json it should write. `--mbox` is a local
 // mbox such as Thunderbird's offline copy of the inbox; it is streamed, and only
@@ -24,10 +25,14 @@
 // so a message that merely claims BOOTH's address cannot add money to the goal.
 //
 // `name` is always blank. A buyer is named only once they ask, which is a hand
-// edit of `name` on their entry (README § Naming someone later). The order
-// number is the id because the buyer sees it in their own purchase history,
-// which is how they can say which entry is theirs. BOOTH's buyer code is never
-// written: it is a standing identifier for that person and this file is public.
+// edit of `name` on their entry (README § Naming someone later). BOOTH's buyer
+// code is never written: it is a standing identifier for that person and this
+// file is public.
+//
+// The order number opens what was bought in the Polyvox app, so since 2026-12-22
+// it stays out of this public file too: with `--id-key` the id is a keyed hash of
+// it, and `--id-of` prints the id for a number a buyer names. An order recorded
+// under its plain number before that is still known by it.
 //
 // `at` is the mail's Date header on Japan time (+09:00), the clock BOOTH's order
 // pages use, and `month` is its first seven characters, the same rule
@@ -35,6 +40,7 @@
 
 import { closeSync, createReadStream, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -47,8 +53,9 @@ const JST_MS = 9 * 60 * 60 * 1000;
 function usage(msg) {
   if (msg) console.error(msg);
   console.error(
-    "usage: node booth-record.mjs --mbox <file> [--state <in.json>] [--next-state <out.json>] [--goal living] [--dry-run]\n" +
-      "       node booth-record.mjs <message.eml> ... [--goal living] [--dry-run]",
+    "usage: node booth-record.mjs --mbox <file> [--id-key <file>] [--state <in.json>] [--next-state <out.json>] [--goal living] [--dry-run]\n" +
+      "       node booth-record.mjs <message.eml> ... [--id-key <file>] [--goal living] [--dry-run]\n" +
+      "       node booth-record.mjs --id-of <order number> --id-key <file>",
   );
   process.exit(2);
 }
@@ -129,10 +136,13 @@ function bodyText(headers, body) {
 
 const jst = (ms) => new Date(ms + JST_MS).toISOString().replace(/\.\d{3}Z$/, "+09:00");
 
+/** The ledger id of an order: its number under a key kept off this repo, or the plain number without one. */
+export const idOf = (order, key = null) => `booth:${key ? createHmac("sha256", key).update(String(order)).digest("hex").slice(0, 16) : order}`;
+
 /** One raw message to `{ order, amount, entry }`, or null when it is not a BOOTH order notice.
  *  `entry` is null for a 0 JPY order. Throws when an order notice does not read the way BOOTH
  *  writes one, so a format change is loud instead of a silently missed donation. */
-export function parseOrderMail(raw, { goal = "living" } = {}) {
+export function parseOrderMail(raw, { goal = "living", key = null } = {}) {
   const { headers, body } = splitMessage(raw);
   if (!(headers.from || "").toLowerCase().includes(`<${SENDER}>`)) return null;
   const order = /Order Number:\s*(\d+)/.exec(decodeWords(headers.subject || ""))?.[1];
@@ -159,7 +169,7 @@ export function parseOrderMail(raw, { goal = "living" } = {}) {
     order,
     amount,
     entry: {
-      id: `booth:${order}`,
+      id: idOf(order, key),
       platform: "booth",
       month: at.slice(0, 7),
       at,
@@ -230,16 +240,23 @@ function readJson(file, fallback) {
 }
 
 async function main(argv) {
-  const opts = { mbox: [], files: [], state: null, nextState: null, goal: "living", dryRun: false };
+  const opts = { mbox: [], files: [], state: null, nextState: null, goal: "living", dryRun: false, key: null, idOf: null };
   for (let i = 0; i < argv.length; i++) {
     const t = argv[i];
     if (t === "--mbox") opts.mbox.push(argv[++i] ?? usage("--mbox needs a file"));
     else if (t === "--state") opts.state = argv[++i] ?? usage("--state needs a file");
     else if (t === "--next-state") opts.nextState = argv[++i] ?? usage("--next-state needs a file");
+    else if (t === "--id-key") opts.key = readFileSync(argv[++i] ?? usage("--id-key needs a file"), "utf8").trim() || usage("--id-key names an empty file");
+    else if (t === "--id-of") opts.idOf = argv[++i] ?? usage("--id-of needs an order number");
     else if (t === "--goal") opts.goal = argv[++i] ?? "";
     else if (t === "--dry-run") opts.dryRun = true;
     else if (t.startsWith("--")) usage(`unknown option ${t}`);
     else opts.files.push(t);
+  }
+  if (opts.idOf) {
+    if (!opts.key) usage("--id-of needs --id-key");
+    console.log(idOf(opts.idOf, opts.key));
+    return 0;
   }
   if (!opts.mbox.length && !opts.files.length) usage();
   if (!/^[a-z_]+$/.test(opts.goal)) usage(`goal must be a manifest goal id, got "${opts.goal}"`);
@@ -262,7 +279,7 @@ async function main(argv) {
   for (const raw of messages) {
     let parsed;
     try {
-      parsed = parseOrderMail(raw, { goal: opts.goal });
+      parsed = parseOrderMail(raw, { goal: opts.goal, key: opts.key });
     } catch (e) {
       console.error(e.message);
       failures++;
@@ -272,7 +289,7 @@ async function main(argv) {
     const { order, amount, entry } = parsed;
     if (!entry) {
       console.log(`booth:${order} is ${amount} JPY, nothing to record`);
-    } else if (known.has(entry.id)) {
+    } else if (known.has(entry.id) || known.has(idOf(order))) {
       console.log(`${entry.id} ${amount} JPY ${entry.at} already in the ledger`);
     } else if (opts.dryRun) {
       console.log(`[dry-run] would record ${JSON.stringify(entry)}`);

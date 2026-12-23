@@ -366,11 +366,17 @@ the 1st ([First of the month](#first-of-the-month)).
 BOOTH never shows the shop a digital buyer's name, so its orders are recorded
 anonymous from the order mail itself, and `node booth-record.mjs --mbox <inbox mbox>`
 turns each paid "Someone placed an order on your shop" mail into
-`booth:<order number>` through `ledger-append.mjs` (`--dry-run` to preview, a `.eml` path
+`booth:<id>` through `ledger-append.mjs` (`--dry-run` to preview, a `.eml` path
 works too). It needs the receiving server's DKIM pass for booth.pm. On the
 owner's PC the "Polyvox BOOTH orders" task runs it every 30 minutes against
 Thunderbird's copy of the inbox and pushes what it adds. A buyer who asks to be
 named gets `name` set by hand, as below.
+
+An order number opens what was bought in the Polyvox app, so it is not written here:
+the id is a hash of it under a key on the owner's PC (`--id-key`). To find the entry of
+a buyer who tells you their number, run
+`node booth-record.mjs --id-of <order number> --id-key <file>` and look for that id.
+The three orders recorded before 2026-12-22 carry their plain number and open nothing.
 
 ### …including a Stripe payment that predates the poller
 

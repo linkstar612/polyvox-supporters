@@ -13,7 +13,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { decodeQuotedPrintable, parseOrderMail } from "../booth-record.mjs";
+import { decodeQuotedPrintable, idOf, parseOrderMail } from "../booth-record.mjs";
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "booth-record.mjs");
 const DKIM_PASS = "mx.google.com;\r\n       dkim=pass header.i=@booth.pm header.s=s1 header.b=abc;";
@@ -180,6 +180,34 @@ test("an mbox scan records each paid order once and resumes without a duplicate"
     assert.equal(third.status, 0, third.stderr);
     assert.match(third.stdout, /full scan/);
     assert.deepEqual(ids(), ["booth:11111111", "booth:22222222"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("with a key the public ledger never shows an order number, and an old plain entry is still known", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "booth-record-"));
+  try {
+    const old = { id: "booth:11111111", platform: "booth", month: "2026-09", amount: 1000, currency: "JPY", goal: "living", name: "", link: "", recurring: false };
+    writeFileSync(path.join(dir, "ledger.json"), JSON.stringify({ entries: [old] }));
+    const mbox = path.join(dir, "INBOX"), key = path.join(dir, "key.txt");
+    writeFileSync(key, "a key of this test\n");
+    writeFileSync(mbox, [orderMail({ order: "11111111", total: "1,000", date: "Mon, 14 Sep 2026 13:06:44 +0000" }), orderMail({ order: "22222222" })].join("\r\n"));
+    const run = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: dir, encoding: "utf8" });
+    const ledger = () => readFileSync(path.join(dir, "ledger.json"), "utf8");
+
+    // Twice from the top: the second run finds both there.
+    for (let i = 0; i < 2; i++) assert.equal(run("--mbox", mbox, "--id-key", key).status, 0);
+    const ids = JSON.parse(ledger()).entries.map((e) => e.id);
+    assert.deepEqual(ids, ["booth:11111111", idOf("22222222", "a key of this test")]);
+    assert.match(ids[1], /^booth:[0-9a-f]{16}$/);
+    assert.ok(!ledger().includes("22222222"));
+    assert.notEqual(idOf("22222222", "another key"), ids[1]);
+
+    assert.equal(run("--id-of", "22222222", "--id-key", key).stdout.trim(), ids[1]);
+    assert.equal(run("--id-of", "22222222").status, 2, "no id without the key");
+    writeFileSync(key, "\n");
+    assert.equal(run("--mbox", mbox, "--id-key", key).status, 2, "an empty key is no key");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
