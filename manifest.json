@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-23T06:19:33.502Z",
+  "updated_at": "2026-12-23T08:20:13.532Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -834,5 +834,6 @@
     "6986a76f03dd59ad9b4825534ed9f4b307be320fcf7725bf90343caddb408909": "diamond"
   },
   "hidden_cards": 0,
-  "developers": []
+  "developers": [],
+  "pass_codes": []
 }
