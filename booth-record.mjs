@@ -8,7 +8,7 @@
 // ledger-append.mjs, which validates, dedupes on `id` and writes. Nothing is
 // duplicated here.
 //
-//   node booth-record.mjs --mbox <file> [--id-key <file>] [--state <in.json>] [--next-state <out.json>] [--goal living] [--dry-run]
+//   node booth-record.mjs --mbox <file> [--id-key <file>] [--orders-out <file>] [--state <in.json>] [--next-state <out.json>] [--goal living] [--dry-run]
 //   node booth-record.mjs <message.eml> ... [--id-key <file>] [--goal living] [--dry-run]
 //   node booth-record.mjs --id-of <N> --id-key <file>
 //
@@ -32,7 +32,9 @@
 // The order number opens what was bought in the Polyvox app, so since 2026-12-22
 // it stays out of this public file too: with `--id-key` the id is a keyed hash of
 // it, and `--id-of` prints the id for a number a buyer names. An order recorded
-// under its plain number before that is still known by it.
+// under its plain number before that is still known by it. `--orders-out` is for
+// the shop's own PC: it writes each paid order this run read as `{ order, items }`,
+// the numbers in plain, so never into this folder.
 //
 // `at` is the mail's Date header on Japan time (+09:00), the clock BOOTH's order
 // pages use, and `month` is its first seven characters, the same rule
@@ -53,7 +55,7 @@ const JST_MS = 9 * 60 * 60 * 1000;
 function usage(msg) {
   if (msg) console.error(msg);
   console.error(
-    "usage: node booth-record.mjs --mbox <file> [--id-key <file>] [--state <in.json>] [--next-state <out.json>] [--goal living] [--dry-run]\n" +
+    "usage: node booth-record.mjs --mbox <file> [--id-key <file>] [--orders-out <file>] [--state <in.json>] [--next-state <out.json>] [--goal living] [--dry-run]\n" +
       "       node booth-record.mjs <message.eml> ... [--id-key <file>] [--goal living] [--dry-run]\n" +
       "       node booth-record.mjs --id-of <order number> --id-key <file>",
   );
@@ -139,8 +141,8 @@ const jst = (ms) => new Date(ms + JST_MS).toISOString().replace(/\.\d{3}Z$/, "+0
 /** The ledger id of an order: its number under a key kept off this repo, or the plain number without one. */
 export const idOf = (order, key = null) => `booth:${key ? createHmac("sha256", key).update(String(order)).digest("hex").slice(0, 16) : order}`;
 
-/** One raw message to `{ order, amount, entry }`, or null when it is not a BOOTH order notice.
- *  `entry` is null for a 0 JPY order. Throws when an order notice does not read the way BOOTH
+/** One raw message to `{ order, amount, items, entry }`, or null when it is not a BOOTH order notice.
+ *  `items` are the lines of its order summary, `<item> (<variation>)`. `entry` is null for a 0 JPY order. Throws when an order notice does not read the way BOOTH
  *  writes one, so a format change is loud instead of a silently missed donation. */
 export function parseOrderMail(raw, { goal = "living", key = null } = {}) {
   const { headers, body } = splitMessage(raw);
@@ -164,10 +166,15 @@ export function parseOrderMail(raw, { goal = "living", key = null } = {}) {
   const sent = Date.parse((headers.date || "").replace(/\s*\([^)]*\)\s*$/, ""));
   if (Number.isNaN(sent)) throw new Error(`order ${order}: no usable Date header`);
   const at = jst(sent);
-  if (amount <= 0) return { order, amount, entry: null };
+  const items = (/^■ Order summary\n([\s\S]*?)^Total:/m.exec(text)?.[1] ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !/^[\d,]+\s*JPY$/.test(line));
+  if (amount <= 0) return { order, amount, items, entry: null };
   return {
     order,
     amount,
+    items,
     entry: {
       id: idOf(order, key),
       platform: "booth",
@@ -240,13 +247,14 @@ function readJson(file, fallback) {
 }
 
 async function main(argv) {
-  const opts = { mbox: [], files: [], state: null, nextState: null, goal: "living", dryRun: false, key: null, idOf: null };
+  const opts = { mbox: [], files: [], state: null, nextState: null, goal: "living", dryRun: false, key: null, idOf: null, ordersOut: null };
   for (let i = 0; i < argv.length; i++) {
     const t = argv[i];
     if (t === "--mbox") opts.mbox.push(argv[++i] ?? usage("--mbox needs a file"));
     else if (t === "--state") opts.state = argv[++i] ?? usage("--state needs a file");
     else if (t === "--next-state") opts.nextState = argv[++i] ?? usage("--next-state needs a file");
     else if (t === "--id-key") opts.key = readFileSync(argv[++i] ?? usage("--id-key needs a file"), "utf8").trim() || usage("--id-key names an empty file");
+    else if (t === "--orders-out") opts.ordersOut = argv[++i] ?? usage("--orders-out needs a file");
     else if (t === "--id-of") opts.idOf = argv[++i] ?? usage("--id-of needs an order number");
     else if (t === "--goal") opts.goal = argv[++i] ?? "";
     else if (t === "--dry-run") opts.dryRun = true;
@@ -274,6 +282,7 @@ async function main(argv) {
   }
 
   const known = new Set(readJson("ledger.json", { entries: [] }).entries.map((e) => e.id));
+  const paid = [];
   let failures = 0;
   let recorded = 0;
   for (const raw of messages) {
@@ -286,7 +295,8 @@ async function main(argv) {
       continue;
     }
     if (!parsed) continue;
-    const { order, amount, entry } = parsed;
+    const { order, amount, items, entry } = parsed;
+    if (entry) paid.push({ order, items });
     if (!entry) {
       console.log(`booth:${order} is ${amount} JPY, nothing to record`);
     } else if (known.has(entry.id) || known.has(idOf(order))) {
@@ -308,6 +318,7 @@ async function main(argv) {
     }
   }
   console.log(`${recorded} new BOOTH order(s) recorded${failures ? `, ${failures} failure(s)` : ""}`);
+  if (opts.ordersOut) writeFileSync(opts.ordersOut, `${JSON.stringify(paid)}\n`);
   // A failed run keeps the old offset, so the next run reads the same mail again.
   if (opts.nextState && !failures && !opts.dryRun) writeFileSync(opts.nextState, `${JSON.stringify(nextState, null, 2)}\n`);
   return failures ? 1 : 0;

@@ -33,6 +33,7 @@ function orderMail({
   link = order,
   subject = `Someone placed an order on your shop (Order Number: ${order}) [BOOTH]`,
   gift = false,
+  more = [],
 } = {}) {
   const summary = `${gift ? "(gift)" : ""}Polyvox VRC: VRChat向けリアルタイム音声翻訳 (無料 / Free) (サポート 500 / Support)`;
   const half = Math.floor(summary.length / 2);
@@ -55,6 +56,7 @@ function orderMail({
     `${qp(summary.slice(0, half))}=`,
     qp(summary.slice(half)),
     `${total} JPY`,
+    ...more.flatMap((line) => [qp(line), "400 JPY"]),
     "",
     "",
     ...(total === null ? [] : [`Total: ${total} JPY`]),
@@ -88,6 +90,33 @@ test("a 0 JPY order records nothing", () => {
   const parsed = parseOrderMail(orderMail({ total: "0" }));
   assert.equal(parsed.entry, null);
   assert.equal(parsed.amount, 0);
+});
+
+test("the lines of the order summary are read, one an item, without their prices", () => {
+  const one = "Polyvox VRC: VRChat向けリアルタイム音声翻訳 (無料 / Free) (サポート 500 / Support)";
+  assert.deepEqual(parseOrderMail(orderMail({ total: "0" })).items, [one]);
+  assert.deepEqual(parseOrderMail(orderMail({ gift: true, more: ["Styles (Manga Page)", "スタイル (Neon City)"] })).items, [`(gift)${one}`, "Styles (Manga Page)", "スタイル (Neon City)"]);
+});
+
+test("--orders-out hands over the paid orders of a run, and the ledger still names none", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "booth-record-"));
+  try {
+    writeFileSync(path.join(dir, "ledger.json"), JSON.stringify({ entries: [] }));
+    const mbox = path.join(dir, "INBOX"), key = path.join(dir, "key.txt"), out = path.join(dir, "orders.json"), state = path.join(dir, "state.json");
+    writeFileSync(key, "a key of this test\n");
+    writeFileSync(mbox, [orderMail({ order: "22222222", more: ["Styles (Manga Page)"] }), orderMail({ order: "33333333", total: "0" })].join("\r\n"));
+    const run = () => spawnSync(process.execPath, [SCRIPT, "--mbox", mbox, "--id-key", key, "--orders-out", out, "--state", state, "--next-state", state], { cwd: dir, encoding: "utf8" });
+    const first = run();
+    assert.equal(first.status, 0, first.stderr);
+    const paid = JSON.parse(readFileSync(out, "utf8"));
+    assert.deepEqual(paid.map((o) => [o.order, o.items.length, o.items[1]]), [["22222222", 2, "Styles (Manga Page)"]]);
+    assert.ok(!`${first.stdout}${readFileSync(path.join(dir, "ledger.json"), "utf8")}`.includes("22222222"));
+    // The next run starts at the last message, a free order, so it has none to hand over.
+    assert.equal(run().status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(out, "utf8")), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("mail that is not a BOOTH order notice is ignored", () => {
