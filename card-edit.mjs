@@ -171,8 +171,15 @@ const TITLE_JSON_MAX = 512;
 
 /// What the doorman can check without the card: everything but tier, founder
 /// and badge unlocks (the aggregator checks those with the card in hand) and
-/// play progress, which lives on the player's machine (card-titles.mjs).
-export const DOORMAN_PROGRESS = Object.freeze({ trustPlay: true, trustCard: true });
+/// play progress, which lives on the player's machine (card-titles.mjs). Lent
+/// hours have a check of their own, `unlentLook`.
+export const DOORMAN_PROGRESS = Object.freeze({ trustPlay: true, trustCard: true, trustLend: true });
+
+/** R-PMR.7: the first look of an edit that needs more lent hours than `hours`,
+ *  as a refusal code, or null. */
+export function unlentLook(edit, hours) {
+  return checkLook(CARD_CATALOG, CARD_FORMS, edit, { ...DOORMAN_PROGRESS, trustLend: false, lentHours: hours });
+}
 
 /// What the aggregator checks a card's look against. A card's step is its
 /// band, as in the app (`progress_with`): Gold and up is the Gold step, any
@@ -188,6 +195,7 @@ export function cardProgress(card) {
     : String(card?.tier ?? "");
   return {
     trustPlay: true,
+    trustLend: true,
     tier: step,
     founder: Boolean(card?.founder_no) || badges.includes("founder"),
     founderPlus: card?.founder_kind === "founder_plus",

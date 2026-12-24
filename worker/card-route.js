@@ -24,7 +24,7 @@
 // `card_edit_reverts`. The Worker never writes overrides.json, so it can never
 // race a hand edit there.
 
-import { CARD_EDIT_INTERVAL_S, checkEdit, openedByPass, perksBeyond } from "../card-edit.mjs";
+import { CARD_EDIT_INTERVAL_S, checkEdit, openedByPass, perksBeyond, unlentLook } from "../card-edit.mjs";
 import { ladderReaches } from "../ladder.mjs";
 import { PASS_KEYS_HEX, readPass } from "../pass.mjs";
 
@@ -176,6 +176,24 @@ export async function readRepoJson(env, path) {
   }
 }
 
+// --- Lent hours ----------------------------------------------------------------
+
+/// The lending server's own count (polyvox-vrc worker/lend/src/jobs.js,
+/// `TOTAL_SQL`), read and never written here. Its account is the license's
+/// `hwid_hash` in lower case.
+const LENT_SQL = "SELECT COALESCE(SUM(counted_ms), 0) AS ms FROM runs WHERE account = ? AND state = 'good'";
+const HOUR_MS = 3_600_000;
+
+/** Hours the lending server counted for this machine; null when it does not answer. */
+async function lentHours(db, hwidHash) {
+  try {
+    const ms = await db.prepare(LENT_SQL).bind(String(hwidHash).toLowerCase()).first("ms");
+    return Number(ms ?? 0) / HOUR_MS;
+  } catch {
+    return null;
+  }
+}
+
 // --- The route -----------------------------------------------------------------
 
 const fold = (s) => String(s ?? "").trim().toLowerCase();
@@ -237,6 +255,14 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
   // A pass that is forged, ended or another machine's reads as no pass: the
   // edit then opens what the card's gifts open.
   const pass = await readPass(body.pass, { hwidHash: signed.hwid_hash, now, keys: passKeys ?? PASS_KEYS_HEX.map(hexBytes) });
+
+  // R-PMR.7: a look only lenders have. Everybody else's edit asks nobody.
+  if (unlentLook(checked.edit, 0)) {
+    const hours = await lentHours(env.LEND_DB, signed.hwid_hash);
+    if (hours === null) return json({ error: "upstream" }, 502);
+    const unlent = unlentLook(checked.edit, hours);
+    if (unlent) return json({ error: "title_refused", field: unlent }, 403);
+  }
 
   // Nothing above touched GitHub, so a prober spends none of the token.
   if (!env.GH_TOKEN || !env.GH_REPO) return json({ error: "not_configured" }, 503);

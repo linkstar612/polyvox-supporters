@@ -63,13 +63,13 @@ function fakeGitHub({ cardCodes = [], edits } = {}) {
   return { fetch, files, calls };
 }
 
-async function post(body, { github, now = NOW } = {}) {
+async function post(body, { github, now = NOW, env = ENV } = {}) {
   const real = globalThis.fetch;
   globalThis.fetch = github.fetch;
   try {
     const res = await handleCard(
       new Request("https://doorman.example/card", { method: "POST", body: JSON.stringify(body) }),
-      ENV,
+      env,
       { now, keys: KEYS },
     );
     return { status: res.status, body: await res.json() };
@@ -321,4 +321,49 @@ test("a device-bound license from the mint is accepted, and its code is its own 
   const r = await post({ license: text, name: "Mei" }, { github: fakeGitHub({ cardCodes: [key] }) });
   assert.equal(r.status, 200);
   assert.equal(r.body.key, key);
+});
+
+/** The lending database, holding `hours` for `account`; `asked` counts its queries. */
+function lendDb(account, hours) {
+  const db = {
+    asked: 0,
+    prepare: () => ({
+      bind: (who) => ({
+        first: async () => {
+          db.asked += 1;
+          return who === account ? hours * 3_600_000 : 0;
+        },
+      }),
+    }),
+  };
+  return db;
+}
+
+test("the titles only lenders have need hours our own server counted (R-PMR.7)", async () => {
+  const hwid_hash = "0123456789ABCDEF0123";
+  const license = await licenseText({ hwid_hash });
+  const cardCodes = [await codeHash(await donationCode(license))];
+  const wears = (...words) => ({ license, name: "Mio", title: { clauses: [{ pattern: "p.quality_role", words }] } });
+  const save = async (body, LEND_DB) => {
+    const github = fakeGitHub({ cardCodes });
+    const res = await post(body, { github, env: { ...ENV, LEND_DB } });
+    return { ...res, wrote: github.calls.some((c) => c.method === "PUT") };
+  };
+  const mine = (hours) => lendDb(hwid_hash.toLowerCase(), hours);
+
+  assert.deepEqual(await save(wears("w.curious", "w.lamplighter"), mine(9.9)), {
+    status: 403,
+    body: { error: "title_refused", field: "locked:w.lamplighter" },
+    wrote: false,
+  });
+  assert.equal((await save(wears("w.curious", "w.lamplighter"), mine(10))).status, 200);
+  assert.equal((await save(wears("w.tireless", "w.lamplighter"), mine(49))).body.field, "locked:w.tireless");
+  assert.equal((await save(wears("w.tireless", "w.lamplighter"), mine(50))).wrote, true);
+  assert.equal((await save(wears("w.tireless", "w.listener"), lendDb("somebody-else", 900))).status, 403);
+
+  // No answer is no yes, and nobody else's edit waits on the lending server.
+  assert.deepEqual((await save(wears("w.curious", "w.lamplighter"), undefined)).body, { error: "upstream" });
+  const asked = mine(0);
+  assert.equal((await save(wears("w.curious", "w.listener"), asked)).status, 200);
+  assert.equal(asked.asked, 0);
 });

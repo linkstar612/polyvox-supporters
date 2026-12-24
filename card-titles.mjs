@@ -15,6 +15,10 @@
 // player's machine and is not sent anywhere yet, so both trust the editor's
 // own check for those (`trustPlay`). That is cosmetic only: every word is
 // still one this catalog wrote. Binding a play ledger makes it strict.
+//
+// R-PMR.7: the hours a PC lent are the exception. Our own lending server counts
+// them, so the doorman asks it (worker/card-route.js) and takes no app's word;
+// the aggregator trusts a card the doorman let through (`trustLend`).
 
 /// Unlock kinds that only the player's machine can see today.
 export const PLAY_KINDS = new Set(["level", "total", "langs", "quest", "season", "pack"]);
@@ -50,6 +54,8 @@ function isUnlocked(u, p) {
     }
     case "quest":
       return (p.quests ?? []).includes(u.id);
+    case "lend":
+      return p.trustLend === true || (p.lentHours ?? 0) >= u.at;
     default:
       return false;
   }
