@@ -822,7 +822,7 @@
     "checkout": "https://buy.stripe.com/cNieVe5zWgktaQ88XQ7EQ00",
     "until": "",
     "plus_price_usd": 25,
-    "plus_checkout": ""
+    "plus_checkout": "https://usage.getpolyvox.com/buy/founder_plus"
   },
   "developer_codes": [
     "6986a76f03dd59ad9b4825534ed9f4b307be320fcf7725bf90343caddb408909"
