@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-25T16:51:11.513Z",
+  "updated_at": "2026-12-25T18:19:59.003Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -779,6 +779,9 @@
     ],
     "frames": [
       {
+        "id": "dev"
+      },
+      {
         "id": "hairline"
       },
       {
@@ -807,12 +810,56 @@
       },
       {
         "id": "beacon"
+      },
+      {
+        "id": "tape"
+      },
+      {
+        "id": "comic"
+      },
+      {
+        "id": "film"
+      },
+      {
+        "id": "wood"
+      },
+      {
+        "id": "copper"
+      },
+      {
+        "id": "porcelain"
+      },
+      {
+        "id": "tube"
+      },
+      {
+        "id": "checker"
+      },
+      {
+        "id": "lace"
+      },
+      {
+        "id": "ink"
+      },
+      {
+        "id": "candy_cane"
+      },
+      {
+        "id": "icicle"
+      },
+      {
+        "id": "confetti"
+      },
+      {
+        "id": "silver"
+      },
+      {
+        "id": "prism"
       }
     ],
     "perk_tiers": {
       "socials": "silver",
-      "frame": "gold",
-      "accent_hex": "gold"
+      "frame": "gold"
     }
   },
   "founders": {
@@ -834,6 +881,50 @@
     "6986a76f03dd59ad9b4825534ed9f4b307be320fcf7725bf90343caddb408909": "diamond"
   },
   "hidden_cards": 0,
-  "developers": [],
-  "pass_codes": []
+  "developers": [
+    {
+      "name": "getpolyvox",
+      "developer": true,
+      "band": "diamond",
+      "accent": "sky",
+      "background": "hello_world",
+      "socials": [
+        {
+          "platform": "x",
+          "handle": "getpolyvox",
+          "url": "https://x.com/getpolyvox"
+        },
+        {
+          "platform": "booth",
+          "handle": "polyvox",
+          "url": "https://polyvox.booth.pm/"
+        }
+      ],
+      "frame": "dev",
+      "plate": "slate",
+      "title": {
+        "clauses": [
+          {
+            "pattern": "p.role_who_act",
+            "words": [
+              "w.night_owl",
+              "w.started_it_all"
+            ]
+          }
+        ]
+      },
+      "turn": "lighthouse",
+      "hover": "hello:ja",
+      "link": "https://discord.gg/r89VPEyQme"
+    }
+  ],
+  "pass_codes": [],
+  "founder_codes": [
+    "19e35a2abc45112bff62c99504c751de9dc257434f74c3800416369850965ca0",
+    "225685b2c976d787fe11310908ecb71d61bbe41ac5a38adb1d9b79391724925e",
+    "31ce220eefb7e6e2c5c97057ddc624b94c334639d486e8be79fcf7a1ed534f46",
+    "6986a76f03dd59ad9b4825534ed9f4b307be320fcf7725bf90343caddb408909",
+    "820c2133ffe0582ab57faba6ea8dcb00ce12b30011cbdcdead3c75c266aaac2f",
+    "90ffaeb4df2da962502ce266a47578fd8065fc9ab70da1f56b052f688cdb311a"
+  ]
 }
