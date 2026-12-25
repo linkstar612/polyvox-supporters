@@ -598,7 +598,7 @@ function storedEdit(raw) {
 /// Puts a checked edit on `card`, everything but its name. Checked against
 /// this card, field by field, so a plate the card has not earned drops the
 /// plate and keeps the title. A background or a color with an unlock of its own
-/// (R-OXB.5, R-POZ.7) is checked the same way, a sticker by itself, and a perk
+/// (R-OXB.5, R-POZ.14) is checked the same way, a sticker by itself, and a perk
 /// above the card's band is dropped even when the doorman let it through
 /// (R-OSL.3).
 function wear(card, { edit, look }, { progress, band }) {
@@ -637,7 +637,7 @@ export function ladderByCode(owners = new Map(), cards = []) {
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
 }
 
-/// The codes whose card has a Founder number (R-POZ.3), as `manifest.founder_codes`.
+/// The codes whose card has a Founder number (R-POZ.14), as `manifest.founder_codes`.
 /// A band alone does not say it: somebody who gave after the numbers ran out has
 /// one too. The app opens the Founder parts by it before the card is ever saved.
 /// Keyed by the hash like `card_ladder`, so it names nobody.

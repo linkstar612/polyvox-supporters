@@ -26,7 +26,7 @@
 // their own unlocks), and `study` the code of the owner's Study progress card,
 // which is what the back opens.
 //
-// R-POZ.3, R-POZ.7: a background is one of the catalog's pictures or one of the
+// R-POZ.5: a background is one of the catalog's pictures or one of the
 // sixteen backdrops, an accent any of its colors, and a part can also open with
 // a season's goal (the player's machine counts it) or with a Supporter Pass that
 // runs now (`cardProgress`).
@@ -35,7 +35,7 @@ import { CARD_CATALOG, CARD_FORMS, CARD_MOTION } from "./card-catalog.mjs";
 import { checkLook, itemOpen } from "./card-titles.mjs";
 import { LADDER, ladderReaches } from "./ladder.mjs";
 
-/// The accents of app versions from before the catalog's colors (R-POZ.7), which
+/// The accents of app versions from before the catalog's colors (R-POZ.8), which
 /// draw and offer what `card_presets` lists. What a card may wear is the
 /// catalog's `colors`, and these nine are among them with the same hex.
 export const CARD_ACCENTS = [
@@ -192,7 +192,7 @@ export const DOORMAN_PROGRESS = Object.freeze({ trustPlay: true, trustCard: true
 /// the kind founders.mjs `applyFounderNumbers` put on the card; the app knows
 /// it from its own license (polyvox-vrc D1433). `pass` says a Supporter Pass of
 /// any level runs on the card today (pass.mjs `livePass`), which opens the parts
-/// that come with one (R-POZ.3).
+/// that come with one (R-POZ.14).
 export function cardProgress(card, { pass = false } = {}) {
   const badges = Array.isArray(card?.badges) ? card.badges.map(String) : [];
   const step = LADDER.includes(card?.band)
@@ -501,7 +501,7 @@ export function checkEdit(body = {}, { progress = DOORMAN_PROGRESS } = {}) {
   // A refusal names the item and why, in the codes the app turns into words
   // (`title_refused:locked:w.patient`, `title_refused:too_long:de`).
   // The color's and the background's own unlocks are checked with the rest of
-  // the look (R-OXB.5, R-POZ.7).
+  // the look (R-OXB.5, R-POZ.14).
   const { accent, background } = edit;
   const refused = lookRefused({ accent, background, ...shaped.look }, progress);
   if (refused) return { error: "title_refused", field: refused };

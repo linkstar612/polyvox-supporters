@@ -483,7 +483,7 @@ manifest.card_ladder = {
   ...ladderByCode(owners, manifest.supporters),
   ...Object.fromEntries(developerCodes.map((c) => [c, "diamond"])),
 };
-// R-POZ.3: which codes hold a Founder number, before an edit renames a card.
+// R-POZ.14: which codes hold a Founder number, before an edit renames a card.
 manifest.founder_codes = [...new Set([...founderCodes(owners, manifest.supporters), ...developerCodes])].sort();
 const cardEdits = await read("card-edits.json", { edits: {} });
 // R-PIY.8: a card saved with a Supporter Pass by somebody who never gave goes

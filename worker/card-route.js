@@ -262,7 +262,7 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
   const ladder = pass && ladderReaches(pass.level, band) ? pass.level : band;
   const beyond = perksBeyond(checked.edit, ladder)[0];
   if (beyond) return json({ error: "tier_required", field: beyond.field, need: beyond.need }, 403);
-  // Some parts come with a pass of any level (R-POZ.3), so a pass counts here
+  // Some parts come with a pass of any level (R-POZ.14), so a pass counts here
   // even where the card's own band is the higher one.
   const opened = pass ? openedByPass(checked.edit, band, ladder) : [];
   const byPass = ladder === band && !opened.length ? {} : { by_pass: opened };

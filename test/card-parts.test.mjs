@@ -1,4 +1,4 @@
-// R-POZ.3, R-POZ.7: the card's new parts.
+// R-POZ.14: the card's new parts.
 //
 // What this pins: every part the app offers is taken; a part that comes with a
 // Supporter Pass needs one that runs today, whatever the card's own band; what a

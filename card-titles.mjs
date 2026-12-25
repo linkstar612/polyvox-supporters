@@ -19,7 +19,7 @@
 /// Unlock kinds that only the player's machine can see today.
 export const PLAY_KINDS = new Set(["level", "total", "season_total", "langs", "quest", "season"]);
 /// Unlock kinds that need the card: its step, its trophies, a pass that runs
-/// now (R-POZ.3), and `pack`, the developers' own words, which nobody else wears.
+/// now (R-POZ.14), and `pack`, the developers' own words, which nobody else wears.
 export const CARD_KINDS = new Set(["tier", "badge", "pass", "pack"]);
 
 function bandRank(band) {
@@ -47,7 +47,7 @@ function isUnlocked(u, p) {
       return Boolean(p.pass);
     case "total":
       return (p.totals?.[u.key] ?? 0) >= u.at;
-    // R-POZ.7: counted only while the season ran.
+    // R-POZ.13: counted only while the season ran.
     case "season_total":
       return (p.seasonTotals?.[u.season]?.[u.key] ?? 0) >= u.at;
     case "langs": {
@@ -295,7 +295,7 @@ export function itemOpen(list, id, p) {
 /** A whole card look: `{ accent?, background?, motif?, frame?, plate?, emblem?,
  *  stamps?, title? }`. Null when it may be saved, or the first refusal code
  *  (the same codes the app shows). `stats` carries no unlock. A background is a
- *  picture or one of the plain backdrops from before them (R-POZ.3). */
+ *  picture or one of the plain backdrops from before them (R-POZ.5). */
 export function checkLook(cat, forms, look, p) {
   for (const [f, list] of [
     ["accent", cat.colors],
