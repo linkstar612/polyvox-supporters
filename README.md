@@ -177,7 +177,7 @@ edit with `{"clear": true}`.
 
 A pass is a purchase and no gift, so it adds nothing to a card's band. While it
 runs it opens the looks its level promises: Silver the social links, Gold and
-Platinum the moving frames and the custom accent as well.
+Platinum the moving frames as well.
 
 The app sends the pass's own license (`pass`) with the edit. The doorman checks
 the payment server's signature, the last day, and that it was issued to the
@@ -206,11 +206,12 @@ the wall publishes only links built this way. Socials need the 18+ box
 (`adult: true`): the supporter says they are 18 or older before their links
 go up.
 
-Gold cards can also wear a moving frame (`shimmer`, `aurora`, `lantern`)
-and one custom accent color (`accent_hex`, `#rrggbb`).
+Gold cards can also wear a moving frame (`shimmer`, `aurora`, `lantern`). A card
+of any band can have one color of its own (`accent_hex`, `#rrggbb`): the app opens
+it after 60 days of use, because colors are earned and never sold.
 
 Who may set what follows the card's band, Bronze to Diamond (`ladder.mjs`).
-Socials need Silver; a moving frame and the custom accent need Gold
+Socials need Silver and a moving frame needs Gold
 (`PERK_TIERS` in `card-edit.mjs`), and Gold and up is the catalog's
 Gold step (its id was `patron` until 2026-12-23). A live pass counts as its
 level's band where that is higher (above). The aggregator publishes each

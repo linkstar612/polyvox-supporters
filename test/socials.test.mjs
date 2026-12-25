@@ -29,7 +29,7 @@ test("the platform list is D1001's, in order", () => {
     ["x", "bluesky", "youtube", "twitch", "tiktok", "bilibili", "pixiv", "booth", "instagram", "vrchat"],
   );
   assert.equal(CARD_LIMITS.socials, 3);
-  assert.deepEqual(CARD_PRESETS.perk_tiers, { socials: "silver", frame: "gold", accent_hex: "gold" });
+  assert.deepEqual(CARD_PRESETS.perk_tiers, { socials: "silver", frame: "gold" });
   // The catalog the app reads carries ids and labels, never a pattern or URL.
   assert.ok(CARD_PRESETS.social_platforms.every((p) => Object.keys(p).join() === "id,label"));
 });
@@ -115,7 +115,7 @@ test("socials: three at most, one per platform, and only with the 18+ box", () =
   assert.deepEqual(checkEdit({ socials: [] }), { edit: {} });
 });
 
-test("Gold perks: a frame from the list and one #rrggbb accent", () => {
+test("a moving frame needs Gold, and a color of one's own needs no band", () => {
   assert.deepEqual(checkEdit({ frame: "aurora", accent_hex: "#A1B2C3" }).edit, {
     frame: "aurora",
     accent_hex: "#a1b2c3",
@@ -124,12 +124,11 @@ test("Gold perks: a frame from the list and one #rrggbb accent", () => {
   // Only the frames that move need Gold (polyvox-vrc D1434); a still one needs
   // no band, and the Founder+ frame is no band's to open.
   for (const frame of ["shimmer", "aurora", "lantern"]) {
-    assert.deepEqual(perksBeyond({ frame, accent_hex: "#a1b2c3" }, "silver"), [
-      { field: "frame", need: "gold" },
-      { field: "accent_hex", need: "gold" },
-    ]);
+    assert.deepEqual(perksBeyond({ frame, accent_hex: "#a1b2c3" }, "silver"), [{ field: "frame", need: "gold" }]);
     assert.deepEqual(perksBeyond({ frame, accent_hex: "#a1b2c3" }, "gold"), []);
   }
+  // Colors are earned, never sold.
+  assert.deepEqual(perksBeyond({ accent_hex: "#a1b2c3" }, null), []);
   assert.deepEqual(perksBeyond({ frame: "stitched" }, "bronze"), []);
   assert.deepEqual(perksBeyond({ frame: "beacon" }, "bronze"), []);
   assert.deepEqual(perksBeyond({ frame: "lantern", accent_hex: "#a1b2c3" }, "diamond"), []);
@@ -187,16 +186,16 @@ test("a card's band is its ladder step, and a perk above it is dropped", () => {
     [hashCode("PV-DDDDDD")]: ask,
   };
   const out = Object.fromEntries(applyCardEdits(wall, { edits, owners }).map((c) => [c.name, c]));
-  // Silver: socials yes, Gold perks no.
+  // Silver: socials yes, the moving frame no. Everybody keeps a color of their own.
+  for (const c of Object.values(out)) assert.equal(c.accent_hex, "#123456", c.name);
   assert.deepEqual(out.Di.socials, [{ platform: "x", handle: "ann_vr", url: "https://x.com/ann_vr" }]);
   assert.equal(out.Di.frame, undefined);
-  assert.equal(out.Di.accent_hex, undefined);
-  // Bronze: none of them.
+  // Bronze: neither.
   assert.equal(out.Bo.socials, undefined);
+  assert.equal(out.Bo.frame, undefined);
   // Gold and Platinum: all of them.
   for (const c of [out.Ann, out.Cy]) {
     assert.equal(c.frame, "lantern", c.name);
-    assert.equal(c.accent_hex, "#123456", c.name);
     assert.equal(c.socials.length, 1, c.name);
   }
   // A stored edit missing the box loses its socials and keeps the rest.

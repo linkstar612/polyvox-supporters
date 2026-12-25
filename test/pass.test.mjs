@@ -107,9 +107,9 @@ test("the answer names the looks only the pass opened, and no other", async () =
   const title = { clauses: [{ pattern: "p.quality_role", words: ["w.curious", "w.patron"] }] };
   const body = { ...LOOK, ...links, title, background: "harbor", motif: "waves", pass };
   const bronze = await post(wallRepo({ manifest: { card_codes: [APP.key] } }), body);
-  assert.deepEqual(bronze.body.by_pass, ["accent_hex", "frame", "socials", "title"]);
+  assert.deepEqual(bronze.body.by_pass, ["frame", "socials", "title"]);
   const silver = await post(wallRepo({ manifest: { card_codes: [APP.key], card_ladder: { [APP.key]: "silver" } } }), body);
-  assert.deepEqual(silver.body.by_pass, ["accent_hex", "frame", "title"]);
+  assert.deepEqual(silver.body.by_pass, ["frame", "title"]);
   const gold = await post(wallRepo({ manifest: { card_codes: [APP.key], card_ladder: { [APP.key]: "gold" } } }), body);
   assert.deepEqual([gold.status, gold.body.by_pass], [200, undefined], "gifts opened all of it");
 });
@@ -186,7 +186,7 @@ test("the look goes when the pass ends, and the card it opened stays", () => {
   const live = wall("2027-01-20");
   assert.deepEqual([live.frame, live.accent_hex, live.band, live.place], ["aurora", "#3a7bd5", "bronze", 2]);
   const ended = wall("2027-01-21");
-  assert.deepEqual([ended.name, ended.frame, ended.accent_hex, ended.since], ["Mina", undefined, undefined, "2026-12"]);
+  assert.deepEqual([ended.name, ended.frame, ended.accent_hex, ended.since], ["Mina", undefined, "#3a7bd5", "2026-12"]);
 });
 
 test("a giver's own band still counts beside a pass, and after it", () => {

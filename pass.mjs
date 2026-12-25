@@ -2,7 +2,7 @@
 //
 // A pass is a purchase and no gift (D1373), so it adds nothing to a card's
 // band. While it runs it opens the looks its level promises (D1102): Silver
-// the social links, Gold the moving frames and the custom accent as well.
+// the social links, Gold the moving frames as well.
 //
 // The app sends the license the payment server signed for it
 // (polyvox-vrc `worker/usage-gateway/src/pack-license.js` `membershipBody`),

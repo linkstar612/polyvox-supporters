@@ -61,7 +61,7 @@ export const CARD_BACKGROUNDS = CARD_CATALOG.backdrops.map(({ id, from, to }) =>
 /// Field limits, in Unicode code points after trimming. `socials` is a count.
 export const CARD_LIMITS = { name: 32, tagline: 60, avatar_url: 512, socials: 3 };
 
-// --- R-OSL.3 (D1001): social links and a custom accent ---------------
+// --- R-OSL.3 (D1001): social links ------------------------------------
 //
 // A supporter types a HANDLE and picks a platform from this list; the link is
 // built here from the platform's own address pattern, so no free URL ever
@@ -128,14 +128,15 @@ export const SOCIAL_PLATFORMS = [
 
 const PLATFORMS = new Map(SOCIAL_PLATFORMS.map((p) => [p.id, p]));
 
-/// A custom accent, Gold and up: one opaque sRGB color, `#rrggbb`.
+/// A color of one's own: one opaque sRGB color, `#rrggbb`. It is earned like the
+/// catalog's colors, which are never sold, so no band opens it.
 const ACCENT_HEX = /^#[0-9a-f]{6}$/;
 
 /// Which band each perk needs (ladder.mjs). The doorman refuses an edit that
 /// asks for more than the card's band; the aggregator drops it again. `frame`
 /// is the moving frames only (`MOVING_FRAMES`): the catalog's still frames
 /// open by play, so any card may wear one.
-export const PERK_TIERS = { socials: "silver", frame: "gold", accent_hex: "gold" };
+export const PERK_TIERS = { socials: "silver", frame: "gold" };
 
 /// The catalog's frames with the Gold unlock: the ones a band opens. The
 /// Founder+ frame moves too, but no band opens it (`cardProgress`).

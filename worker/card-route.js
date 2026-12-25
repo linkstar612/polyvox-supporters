@@ -254,8 +254,8 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
     return json({ error: "invalid_field", field: "band" }, 403);
   }
 
-  // R-OSL.3 (D1001): socials need Silver, a moving frame and a custom accent
-  // need Gold. The band is the aggregator's (`manifest.card_ladder`, absent
+  // R-OSL.3 (D1001): socials need Silver and a moving frame needs Gold. The
+  // band is the aggregator's (`manifest.card_ladder`, absent
   // meaning Bronze), so it moves with payments and never with the app. A live
   // pass counts as its level's band where that is higher.
   const band = manifest.data?.card_ladder?.[key] ?? "bronze";
