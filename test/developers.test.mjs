@@ -6,9 +6,11 @@
 // and none of it touches a supporter's card, place, number or total.
 
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { bindCardOwners } from "../card-owners.mjs";
+import { CARD_CATALOG } from "../card-catalog.mjs";
 import { applyCardEdits, buildWall, cardCodes, developerCards, hashCode, readDevelopers } from "../cards.mjs";
 import { canonicalBodyOfSigned, codeHash, donationCode, handleCard } from "../worker/card-route.js";
 
@@ -43,6 +45,39 @@ test("no card until one is saved, and none again once it is cleared", () => {
   const edits = { [DEV]: { tagline: "hi", at: "2026-12-22T00:00:00Z" } };
   assert.deepEqual(developerCards(listed, { edits, reverts: ["polyvox"] }), []);
   assert.deepEqual(developerCards(listed, { edits, reverts: [DEV] }), []);
+});
+
+test("the card made for who makes Polyvox stands until they save one, and not after they clear it", () => {
+  const maker = CARD_CATALOG.maker;
+  const [who] = readDevelopers([{ name: "Polyvox", codes: [DEV], card: "maker" }]);
+  const [card] = developerCards([who], { edits: {} });
+  assert.deepEqual(card, {
+    name: maker.name,
+    developer: true,
+    band: "diamond",
+    accent: maker.accent,
+    background: maker.background,
+    frame: maker.frame,
+    plate: maker.plate,
+    title: maker.title,
+    turn: maker.turn,
+    hover: maker.hover,
+    socials: [
+      { platform: "x", handle: "getpolyvox", url: "https://x.com/getpolyvox" },
+      { platform: "booth", handle: "polyvox", url: "https://polyvox.booth.pm/" },
+    ],
+    link: maker.link,
+  });
+  const own = { [DEV]: { tagline: "hi", at: "2026-12-26T00:00:00Z" } };
+  assert.deepEqual(developerCards([who], { edits: own }), [{ name: "Polyvox", developer: true, band: "diamond", tagline: "hi" }]);
+  assert.deepEqual(developerCards([who], { edits: { [DEV]: { at: "2026-12-26T00:00:00Z" } } }), [], "cleared");
+  assert.deepEqual(developerCards([who], { reverts: ["polyvox"] }), []);
+  assert.deepEqual(readDevelopers([{ name: "A", codes: [DEV2], card: { name: "x" } }]), [{ name: "A", codes: [DEV2] }]);
+});
+
+test("the owner's own list has that card", () => {
+  const { developers } = JSON.parse(readFileSync(new URL("../overrides.json", import.meta.url), "utf8"));
+  assert.equal(developerCards(readDevelopers(developers))[0]?.name, "getpolyvox");
 });
 
 test("every item is open to a developer, whatever band the card wears", () => {

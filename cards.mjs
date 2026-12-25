@@ -26,6 +26,7 @@
 
 import { createHash } from "node:crypto";
 
+import { CARD_CATALOG } from "./card-catalog.mjs";
 import { DOORMAN_PROGRESS, cardProgress, checkEdit, lookRefused, lookShape, perksBeyond, socialUrl } from "./card-edit.mjs";
 import { LADDER } from "./ladder.mjs";
 import { livePass } from "./pass.mjs";
@@ -657,6 +658,9 @@ export function founderCodes(owners = new Map(), cards = []) {
 // a fallback name, and the hash of the donation code of each install that
 // person uses, the same hash `card-owners.json` approves a second install by.
 // The owner writes it by hand, so no payment and no request can add anybody.
+// `"card": "maker"` beside them gives that person the card made for who makes
+// Polyvox (R-POZ.10, `maker` in the catalog). It stands until one of their
+// installs saves one.
 
 const CODE_HASH = /^[0-9a-f]{64}$/;
 
@@ -672,23 +676,25 @@ export function readDevelopers(raw = []) {
       .filter((c) => CODE_HASH.test(c) && !seen.has(c));
     if (!name || !codes.length) continue;
     for (const c of codes) seen.add(c);
-    out.push({ name, codes });
+    out.push(d.card === "maker" ? { name, codes, card: "maker" } : { name, codes });
   }
   return out;
 }
 
 /** The cards developers saved from their own installs. A developer who has
- *  saved nothing (or cleared the card) has none, so nobody appears here
- *  without having asked to. Several installs share one card: the latest edit is
- *  the card. The band is the one the edit picked, the top one when it picked
+ *  saved nothing has the card made for them, or none, and one who cleared the
+ *  card has none, so nobody appears here without having asked to. Several
+ *  installs share one card: the latest edit is the card. The band is the one the edit picked, the top one when it picked
  *  none. A name already on the wall (`taken`) is not worn twice. */
 export function developerCards(developers = [], { edits = {}, reverts = [], taken = [] } = {}) {
   const struck = new Set((reverts ?? []).map((r) => fold(r)));
   const names = new Set((taken ?? []).map((n) => fold(n)));
   const out = [];
-  for (const { name, codes } of developers ?? []) {
+  for (const { name, codes, card: gift } of developers ?? []) {
     if (struck.has(fold(name))) continue;
-    const latest = codes
+    // Links to other places need the 18+ box, which the owner answered for this one.
+    const made = gift === "maker" && !codes.some((c) => edits?.[c]) ? { ...CARD_CATALOG.maker, adult: true } : null;
+    const latest = made ?? codes
       .filter((c) => edits?.[c] && !struck.has(c))
       .map((c) => edits[c])
       .sort((a, b) => String(b?.at ?? "").localeCompare(String(a?.at ?? "")))[0];
@@ -700,6 +706,7 @@ export function developerCards(developers = [], { edits = {}, reverts = [], take
     names.add(fold(wanted));
     // Every item is open to a developer, whatever band the card wears.
     wear(card, { edit, look }, { progress: DOORMAN_PROGRESS, band: top });
+    if (made?.link) card.link = made.link;
     out.push(card);
   }
   return out;
