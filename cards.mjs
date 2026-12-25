@@ -536,7 +536,7 @@ export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts 
       taken.add(fold(edit.name));
     }
     const opens = pass ? { ...c, band: higherBand(c?.band, pass) } : c;
-    wear(out, { edit, look }, { progress: cardProgress(opens), band: opens?.band });
+    wear(out, { edit, look }, { progress: cardProgress(opens, { pass }), band: opens?.band });
     return out;
   });
 }
@@ -597,14 +597,15 @@ function storedEdit(raw) {
 
 /// Puts a checked edit on `card`, everything but its name. Checked against
 /// this card, field by field, so a plate the card has not earned drops the
-/// plate and keeps the title. A backdrop with a tier or Founder unlock
-/// (R-OXB.5) is checked the same way, and a perk above the card's band is
-/// dropped even when the doorman let it through (R-OSL.3).
+/// plate and keeps the title. A background or a color with an unlock of its own
+/// (R-OXB.5, R-POZ.7) is checked the same way, a sticker by itself, and a perk
+/// above the card's band is dropped even when the doorman let it through
+/// (R-OSL.3).
 function wear(card, { edit, look }, { progress, band }) {
   const beyond = new Set(perksBeyond({ ...edit, ...look }, band).map((p) => p.field));
   for (const f of EDIT_FIELDS.slice(1)) {
     if (!edit[f] || beyond.has(f)) continue;
-    if (f === "background" && lookRefused({ background: edit[f] }, progress)) continue;
+    if ((f === "accent" || f === "background") && lookRefused({ [f]: edit[f] }, progress)) continue;
     card[f] = edit[f];
   }
   // The link is built from the platform's own pattern here, so what the wall
@@ -614,7 +615,10 @@ function wear(card, { edit, look }, { progress, band }) {
   }
   for (const f of LOOK_FIELDS) {
     if (look[f] === undefined || beyond.has(f)) continue;
-    if (!lookRefused({ [f]: look[f] }, progress)) card[f] = look[f];
+    if (f === "stamps") {
+      const open = look.stamps.filter((s) => !lookRefused({ stamps: [s] }, progress));
+      if (open.length && !lookRefused({ stamps: open }, progress)) card.stamps = open;
+    } else if (!lookRefused({ [f]: look[f] }, progress)) card[f] = look[f];
   }
 }
 
@@ -631,6 +635,15 @@ export function ladderByCode(owners = new Map(), cards = []) {
     if (LADDER.indexOf(band) > 0) out[hash] = band;
   }
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+/// The codes whose card has a Founder number (R-POZ.3), as `manifest.founder_codes`.
+/// A band alone does not say it: somebody who gave after the numbers ran out has
+/// one too. The app opens the Founder parts by it before the card is ever saved.
+/// Keyed by the hash like `card_ladder`, so it names nobody.
+export function founderCodes(owners = new Map(), cards = []) {
+  const numbered = new Set((cards ?? []).filter((c) => c?.founder_no).map((c) => fold(c.name)));
+  return [...owners].filter(([, owner]) => numbered.has(owner)).map(([hash]) => hash).sort();
 }
 
 // --- R-PKT.3: the people who make Polyvox -------------------------------------

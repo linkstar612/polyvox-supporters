@@ -10,16 +10,17 @@
 // What the server can and cannot see. It knows the catalog, so it refuses an
 // unknown id, a bad shape, a refused word pair and a title that runs past the
 // length limit in any language. The aggregator also knows the card, so it
-// enforces tier, founder and badge unlocks there. Play progress (level,
-// totals, languages, quests, Study words, season words) lives on the
+// enforces tier, founder, pass and badge unlocks there. Play progress (level,
+// totals, languages, quests, Study words, season goals) lives on the
 // player's machine and is not sent anywhere yet, so both trust the editor's
 // own check for those (`trustPlay`). That is cosmetic only: every word is
 // still one this catalog wrote. Binding a play ledger makes it strict.
 
 /// Unlock kinds that only the player's machine can see today.
-export const PLAY_KINDS = new Set(["level", "total", "langs", "quest", "season", "pack"]);
-/// Unlock kinds that need the card (tier, founder, badges).
-export const CARD_KINDS = new Set(["tier", "badge"]);
+export const PLAY_KINDS = new Set(["level", "total", "season_total", "langs", "quest", "season"]);
+/// Unlock kinds that need the card: its step, its trophies, a pass that runs
+/// now (R-POZ.3), and `pack`, the developers' own words, which nobody else wears.
+export const CARD_KINDS = new Set(["tier", "badge", "pass", "pack"]);
 
 function bandRank(band) {
   const b = band.trim().toUpperCase().slice(0, 2);
@@ -42,8 +43,13 @@ function isUnlocked(u, p) {
       if (u.tier === "founder") return Boolean(p.founder || p.founderPlus);
       if (u.tier === "founder_plus") return Boolean(p.founderPlus);
       return (TIER_RANK[p.tier ?? ""] ?? 0) >= Math.max(1, TIER_RANK[u.tier] ?? 0);
+    case "pass":
+      return Boolean(p.pass);
     case "total":
       return (p.totals?.[u.key] ?? 0) >= u.at;
+    // R-POZ.7: counted only while the season ran.
+    case "season_total":
+      return (p.seasonTotals?.[u.season]?.[u.key] ?? 0) >= u.at;
     case "langs": {
       const need = bandRank(u.band);
       return Object.values(p.langs ?? {}).filter((b) => bandRank(b) >= need).length >= u.count;
@@ -286,12 +292,14 @@ export function itemOpen(list, id, p) {
   return isUnlocked(item.unlock, p) ? null : `locked:${id}`;
 }
 
-/** A whole card look: `{ background?, motif?, frame?, plate?, emblem?,
+/** A whole card look: `{ accent?, background?, motif?, frame?, plate?, emblem?,
  *  stamps?, title? }`. Null when it may be saved, or the first refusal code
- *  (the same codes the app shows). `stats` carries no unlock. */
+ *  (the same codes the app shows). `stats` carries no unlock. A background is a
+ *  picture or one of the plain backdrops from before them (R-POZ.3). */
 export function checkLook(cat, forms, look, p) {
   for (const [f, list] of [
-    ["background", cat.backdrops],
+    ["accent", cat.colors],
+    ["background", [...cat.backdrops, ...cat.pictures]],
     ["motif", cat.motifs],
     ["frame", cat.frames],
   ]) {

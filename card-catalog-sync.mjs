@@ -1,7 +1,7 @@
 // Copies the guild card catalog from a polyvox-vrc checkout into
 // card-catalog.mjs, the one file the doorman and the aggregator read it from.
 //
-//   node card-catalog-sync.mjs ../polyvox-vrc/data/cards
+//   bun card-catalog-sync.mjs ../polyvox-vrc/data/cards
 //
 // The app is where the catalog is written and reviewed (data/cards there);
 // this repo carries a copy so the Worker can bundle it with no file reads.
@@ -13,12 +13,18 @@ import { join } from "node:path";
 
 const dir = process.argv[2];
 if (!dir) {
-  console.error("usage: node card-catalog-sync.mjs <polyvox-vrc>/data/cards");
+  console.error("usage: bun card-catalog-sync.mjs <polyvox-vrc>/data/cards");
   process.exit(2);
 }
 const read = (p) => JSON.parse(readFileSync(join(dir, p), "utf8"));
 const catalog = read("catalog.json");
-const forms = Object.fromEntries(catalog.locales.map((l) => [l, read(`locales/${l}.json`)]));
+// The names of the parts and the words for their goals are the app's to say.
+const forms = Object.fromEntries(
+  catalog.locales.map((l) => {
+    const { names, goals, goals_one, ...words } = read(`locales/${l}.json`);
+    return [l, words];
+  }),
+);
 const golden = read("golden-hashes.json");
 const motion = read("motion.json");
 const out = [
@@ -31,5 +37,5 @@ const out = [
 ].join("\n");
 writeFileSync(new URL("./card-catalog.mjs", import.meta.url), out);
 console.log(
-  `card-catalog.mjs: ${catalog.locales.length} locales, ${catalog.words.length} words, ${motion.turns.length} turns, ${motion.hovers.length} hovers`,
+  `card-catalog.mjs: ${catalog.locales.length} locales, ${catalog.words.length} words, ${catalog.pictures.length} pictures, ${catalog.colors.length} colors, ${motion.turns.length} turns, ${motion.hovers.length} hovers`,
 );

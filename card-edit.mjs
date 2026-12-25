@@ -6,7 +6,7 @@
 // imports: the Worker bundles this file as it is.
 //
 // What an edit can set is deliberately small: a display name, a short tagline,
-// an accent and a background picked from the lists below, and optionally a
+// a color and a background picked from the card catalog, and optionally a
 // VRChat profile picture URL on VRChat's own image hosts. There is no image
 // upload and no free color, so nothing on the wall is something this repo
 // would have to host or moderate as an image.
@@ -25,13 +25,19 @@
 // does under the pointer (both from data/cards/motion.json in the app, with
 // their own unlocks), and `study` the code of the owner's Study progress card,
 // which is what the back opens.
+//
+// R-POZ.3, R-POZ.7: a background is one of the catalog's pictures or one of the
+// sixteen backdrops, an accent any of its colors, and a part can also open with
+// a season's goal (the player's machine counts it) or with a Supporter Pass that
+// runs now (`cardProgress`).
 
 import { CARD_CATALOG, CARD_FORMS, CARD_MOTION } from "./card-catalog.mjs";
 import { checkLook, itemOpen } from "./card-titles.mjs";
 import { LADDER, ladderReaches } from "./ladder.mjs";
 
-/// Accent colors a card may wear. Ids are permanent: card-edits.json and
-/// installed apps key on them, so a color is retuned here and never renamed.
+/// The accents of app versions from before the catalog's colors (R-POZ.7), which
+/// draw and offer what `card_presets` lists. What a card may wear is the
+/// catalog's `colors`, and these nine are among them with the same hex.
 export const CARD_ACCENTS = [
   { id: "rose", color: "#fb7185" },
   { id: "amber", color: "#fbbf24" },
@@ -44,11 +50,12 @@ export const CARD_ACCENTS = [
   { id: "slate", color: "#94a3b8" },
 ];
 
-/// Card backgrounds, each a two-stop gradient drawn top-left to bottom-right.
-/// The catalog's backdrops (R-OXB.5), so the app, the doorman and the wall
-/// share one list: the first seven are the original presets with their colors
-/// unchanged, and the rest carry their own unlock (card-titles.mjs checks it).
-/// Same permanence rule as the accents.
+/// The plain backgrounds, each a two-stop gradient drawn top-left to
+/// bottom-right: the catalog's backdrops (R-OXB.5), the first seven the original
+/// presets with their colors unchanged. Ids are permanent, like every id of the
+/// catalog: card-edits.json and installed apps key on them. The pictures are not
+/// in `card_presets`, since an app that has none of them would offer sixty names
+/// it cannot draw.
 export const CARD_BACKGROUNDS = CARD_CATALOG.backdrops.map(({ id, from, to }) => ({ id, from, to }));
 
 /// Field limits, in Unicode code points after trimming. `socials` is a count.
@@ -183,8 +190,10 @@ export const DOORMAN_PROGRESS = Object.freeze({ trustPlay: true, trustCard: true
 /// band, as in the app (`progress_with`): Gold and up is the Gold step, any
 /// other band a Supporter. A card with no band keeps its old tier. Founder+ is
 /// the kind founders.mjs `applyFounderNumbers` put on the card; the app knows
-/// it from its own license (polyvox-vrc D1433).
-export function cardProgress(card) {
+/// it from its own license (polyvox-vrc D1433). `pass` says a Supporter Pass of
+/// any level runs on the card today (pass.mjs `livePass`), which opens the parts
+/// that come with one (R-POZ.3).
+export function cardProgress(card, { pass = false } = {}) {
   const badges = Array.isArray(card?.badges) ? card.badges.map(String) : [];
   const step = LADDER.includes(card?.band)
     ? ladderReaches(card.band, "gold")
@@ -196,12 +205,13 @@ export function cardProgress(card) {
     tier: step,
     founder: Boolean(card?.founder_no) || badges.includes("founder"),
     founderPlus: card?.founder_kind === "founder_plus",
+    pass: Boolean(pass),
     badges,
   };
 }
 
-const ACCENT_IDS = new Set(CARD_ACCENTS.map((a) => a.id));
-const BACKGROUND_IDS = new Set(CARD_CATALOG.backdrops.map((b) => b.id));
+const ACCENT_IDS = new Set(CARD_CATALOG.colors.map((c) => c.id));
+const BACKGROUND_IDS = new Set([...CARD_CATALOG.pictures, ...CARD_CATALOG.backdrops].map((b) => b.id));
 /// R-OXB.5: a drawn pattern over the backdrop, and the card's frame.
 const MOTIF_IDS = new Set((CARD_CATALOG.motifs ?? []).map((m) => m.id));
 const FRAME_IDS = new Set((CARD_CATALOG.frames ?? []).map((f) => f.id));
@@ -490,9 +500,10 @@ export function checkEdit(body = {}, { progress = DOORMAN_PROGRESS } = {}) {
   if (shaped.error) return shaped;
   // A refusal names the item and why, in the codes the app turns into words
   // (`title_refused:locked:w.patient`, `title_refused:too_long:de`).
-  // The backdrop's own unlock (R-OXB.5) is checked with the rest of the look.
-  const look = edit.background ? { background: edit.background, ...shaped.look } : shaped.look;
-  const refused = lookRefused(look, progress);
+  // The color's and the background's own unlocks are checked with the rest of
+  // the look (R-OXB.5, R-POZ.7).
+  const { accent, background } = edit;
+  const refused = lookRefused({ accent, background, ...shaped.look }, progress);
   if (refused) return { error: "title_refused", field: refused };
   Object.assign(edit, shaped.look);
   return { edit };
@@ -502,12 +513,15 @@ export function checkEdit(body = {}, { progress = DOORMAN_PROGRESS } = {}) {
  *  a pass that opens `pass`'s band. The app keeps the list, so a card it draws
  *  itself (its editor, the Polyvox world) loses them when the pass ends, as the
  *  wall does. A Founder or trophy unlock is shut under both and is not listed:
- *  no pass opens it. */
+ *  no pass opens it. A sticker is looked at by itself, since a Founder's own
+ *  may stand beside the pass's. */
 export function openedByPass(edit, band, pass) {
-  const shut = (field, at) => lookRefused({ [field]: edit[field] }, cardProgress({ band: at }));
-  const look = ["background", "motif", "frame", "plate", "emblem", "stamps", "title", "turn", "hover"]
+  const own = cardProgress({ band });
+  const held = cardProgress({ band: pass }, { pass: true });
+  const opens = (look) => lookRefused(look, own) && !lookRefused(look, held);
+  const look = ["accent", "background", "motif", "frame", "plate", "emblem", "stamps", "title", "turn", "hover"]
     .filter((f) => edit?.[f] !== undefined)
-    .filter((f) => shut(f, band) && !shut(f, pass));
+    .filter((f) => (f === "stamps" ? edit.stamps.some((s) => opens({ stamps: [s] })) : opens({ [f]: edit[f] })));
   return [...new Set([...perksBeyond(edit, band).map((p) => p.field), ...look])].sort();
 }
 
