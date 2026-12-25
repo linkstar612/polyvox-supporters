@@ -224,7 +224,7 @@ what opens it. What is earned by using the app is counted on the player's
 machine, a season's goal included, so both sides here take the app's word for
 it. What is paid is checked here: a step or a Founder number against the card, a
 part that comes with a Supporter Pass (`pass`) against a pass of any level that
-runs today, and the developers' own words (`pack`) open for nobody else. A shut
+runs today, and the developers' own words and picture (`pack`) open for nobody else. A shut
 part comes off by itself and the rest of the card stays (R-POZ.3).
 
 `manifest.founder_codes` lists the codes whose card holds a Founder number, by
