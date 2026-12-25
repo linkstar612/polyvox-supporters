@@ -26,9 +26,7 @@
 
 import { createHash } from "node:crypto";
 
-import { CARD_CATALOG, CARD_FORMS } from "./card-catalog.mjs";
-import { DOORMAN_PROGRESS, cardProgress, checkEdit, lookShape, perksBeyond, socialUrl } from "./card-edit.mjs";
-import { checkLook } from "./card-titles.mjs";
+import { DOORMAN_PROGRESS, cardProgress, checkEdit, lookRefused, lookShape, perksBeyond, socialUrl } from "./card-edit.mjs";
 import { LADDER } from "./ladder.mjs";
 import { livePass } from "./pass.mjs";
 
@@ -497,8 +495,9 @@ export function cardCodes(binding) {
 /// `band` is not here on purpose: no edit can set a supporter's band.
 const EDIT_FIELDS = ["name", "tagline", "accent", "background", "avatar_url", "accent_hex"];
 /// The guild card look (R-OXB.4, R-OXB.6, R-OXB.7), checked per card, plus
-/// the motif, frame and stats strip (R-OXB.5).
-const LOOK_FIELDS = ["motif", "frame", "plate", "emblem", "stamps", "title", "stats"];
+/// the motif, frame and stats strip (R-OXB.5), and the back of the card with
+/// its two movements (R-PPB.6).
+const LOOK_FIELDS = ["motif", "frame", "plate", "emblem", "stamps", "title", "stats", "turn", "hover", "study"];
 
 /// The wall with each supporter's own edit applied (R-OJJ.11).
 ///
@@ -605,7 +604,7 @@ function wear(card, { edit, look }, { progress, band }) {
   const beyond = new Set(perksBeyond({ ...edit, ...look }, band).map((p) => p.field));
   for (const f of EDIT_FIELDS.slice(1)) {
     if (!edit[f] || beyond.has(f)) continue;
-    if (f === "background" && checkLook(CARD_CATALOG, CARD_FORMS, { background: edit[f] }, progress)) continue;
+    if (f === "background" && lookRefused({ background: edit[f] }, progress)) continue;
     card[f] = edit[f];
   }
   // The link is built from the platform's own pattern here, so what the wall
@@ -615,7 +614,7 @@ function wear(card, { edit, look }, { progress, band }) {
   }
   for (const f of LOOK_FIELDS) {
     if (look[f] === undefined || beyond.has(f)) continue;
-    if (!checkLook(CARD_CATALOG, CARD_FORMS, { [f]: look[f] }, progress)) card[f] = look[f];
+    if (!lookRefused({ [f]: look[f] }, progress)) card[f] = look[f];
   }
 }
 

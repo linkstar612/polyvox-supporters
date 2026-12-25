@@ -20,9 +20,14 @@
 // and the stats strip (`stats`, the owner's own numbers, shape-checked only).
 // A backdrop, motif or frame with a tier or Founder unlock is checked like a
 // plate.
+//
+// R-PPB.6: a card has two sides. `turn` is how it turns over, `hover` what it
+// does under the pointer (both from data/cards/motion.json in the app, with
+// their own unlocks), and `study` the code of the owner's Study progress card,
+// which is what the back opens.
 
-import { CARD_CATALOG, CARD_FORMS } from "./card-catalog.mjs";
-import { checkLook } from "./card-titles.mjs";
+import { CARD_CATALOG, CARD_FORMS, CARD_MOTION } from "./card-catalog.mjs";
+import { checkLook, itemOpen } from "./card-titles.mjs";
 import { LADDER, ladderReaches } from "./ladder.mjs";
 
 /// Accent colors a card may wear. Ids are permanent: card-edits.json and
@@ -201,6 +206,39 @@ const BACKGROUND_IDS = new Set(CARD_CATALOG.backdrops.map((b) => b.id));
 const MOTIF_IDS = new Set((CARD_CATALOG.motifs ?? []).map((m) => m.id));
 const FRAME_IDS = new Set((CARD_CATALOG.frames ?? []).map((f) => f.id));
 const BAND_IDS = new Set(LADDER);
+/// R-PPB.3, R-PPB.4: how the card turns over and what it does under a pointer.
+const TURN_IDS = new Set(CARD_MOTION.turns.map((t) => t.id));
+const HOVERS = new Map(CARD_MOTION.hovers.map((h) => [h.id, h]));
+/// A progress card's code as the community service prints it: ten characters
+/// of Crockford's alphabet in lower case, which has no i, l, o or u
+/// (polyvox-vrc `progress_card::read_code`).
+const STUDY_CODE = /^[0-9a-hjkmnp-tv-z]{10}$/;
+
+/** A hover as a request carried it: an id, and for one that speaks a language
+ *  after a colon (`hello:ja`). Null when it is not one. */
+export function hoverShape(raw) {
+  if (typeof raw !== "string") return null;
+  const [id, lang, more] = raw.split(":");
+  const hover = HOVERS.get(id);
+  if (!hover || more !== undefined) return null;
+  if (lang === undefined) return id;
+  return hover.speaks && Object.hasOwn(CARD_MOTION.hellos, lang) ? `${id}:${lang}` : null;
+}
+
+/** Why a card may not wear this look, in the codes the app shows, or null.
+ *  The guild card catalog first, then the two movements. */
+export function lookRefused(look, progress) {
+  const refused = checkLook(CARD_CATALOG, CARD_FORMS, look, progress);
+  if (refused) return refused;
+  for (const [id, list] of [
+    [look.turn, CARD_MOTION.turns],
+    [look.hover?.split(":")[0], CARD_MOTION.hovers],
+  ]) {
+    const shut = id ? itemOpen(list, id, progress) : null;
+    if (shut) return shut;
+  }
+  return null;
+}
 
 // C0 and C1 controls, plus the bidi overrides and isolates, which can make a
 // name render as something it is not.
@@ -323,6 +361,17 @@ export function lookShape(body = {}) {
     if (!st) return { error: "invalid_field", field: "stats" };
     if (Object.keys(st).length) look.stats = st;
   }
+  for (const [f, read] of [
+    ["turn", (v) => (TURN_IDS.has(v) ? v : null)],
+    ["hover", hoverShape],
+    ["study", (v) => (typeof v === "string" && STUDY_CODE.test(v) ? v : null)],
+  ]) {
+    const raw = body?.[f];
+    if (raw === undefined || raw === null || raw === "") continue;
+    const v = read(raw);
+    if (v === null) return { error: "invalid_field", field: f };
+    look[f] = v;
+  }
   return { look };
 }
 
@@ -443,7 +492,7 @@ export function checkEdit(body = {}, { progress = DOORMAN_PROGRESS } = {}) {
   // (`title_refused:locked:w.patient`, `title_refused:too_long:de`).
   // The backdrop's own unlock (R-OXB.5) is checked with the rest of the look.
   const look = edit.background ? { background: edit.background, ...shaped.look } : shaped.look;
-  const refused = checkLook(CARD_CATALOG, CARD_FORMS, look, progress);
+  const refused = lookRefused(look, progress);
   if (refused) return { error: "title_refused", field: refused };
   Object.assign(edit, shaped.look);
   return { edit };
@@ -455,8 +504,8 @@ export function checkEdit(body = {}, { progress = DOORMAN_PROGRESS } = {}) {
  *  wall does. A Founder or trophy unlock is shut under both and is not listed:
  *  no pass opens it. */
 export function openedByPass(edit, band, pass) {
-  const shut = (field, at) => checkLook(CARD_CATALOG, CARD_FORMS, { [field]: edit[field] }, cardProgress({ band: at }));
-  const look = ["background", "motif", "frame", "plate", "emblem", "stamps", "title"]
+  const shut = (field, at) => lookRefused({ [field]: edit[field] }, cardProgress({ band: at }));
+  const look = ["background", "motif", "frame", "plate", "emblem", "stamps", "title", "turn", "hover"]
     .filter((f) => edit?.[f] !== undefined)
     .filter((f) => shut(f, band) && !shut(f, pass));
   return [...new Set([...perksBeyond(edit, band).map((p) => p.field), ...look])].sort();

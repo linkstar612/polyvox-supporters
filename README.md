@@ -291,6 +291,27 @@ aggregator like a plate the card has not earned. The Lighthouse look (the
 `lantern_wave` emblem need a card whose `founder_kind` is `founder_plus`: its
 owner bought Founder+, whatever earned the card its number.
 
+## The two sides of a card (R-PPB.6)
+
+A press turns a card over. Three more fields of the same `/card` edit say how:
+
+- `turn`, how it turns over, and `hover`, what it does under a pointer. Both are
+  ids from the app's `data/cards/motion.json`, which `card-catalog-sync.mjs`
+  copies into `card-catalog.mjs` as `CARD_MOTION`. A hover that says something
+  takes a language after a colon (`hello:ja`). An effect with a tier or Founder
+  unlock is dropped by the aggregator like a plate the card has not earned, a
+  live pass opens the Gold ones while it runs, and an effect earned by play is
+  the owner's app's word, like every other play unlock.
+- `study`, the code of the owner's Study progress card: ten characters, nothing
+  else. The back of the card opens that progress card at the community service
+  when somebody turns it, so no level, streak or count is ever in
+  `card-edits.json` or `manifest.json`. Its owner picks what the progress card
+  shows and takes it down in Study, and the back is empty from then on. The app
+  sends the code only after its owner switched the back on.
+
+Everything is checked by `lookShape` (the shape) and `lookRefused` (the unlock)
+in `card-edit.mjs`; `test/card-motion.test.mjs` pins it.
+
 ## One-time setup
 
 1. Make a restricted Stripe key in Dashboard → Developers → API keys → *Create
