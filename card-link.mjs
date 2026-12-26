@@ -27,6 +27,7 @@
 // upload" the next time it reads the wall's list.
 
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -62,12 +63,17 @@ export function unlinked(file, cards) {
   return cards.filter((name) => !linked.has(name));
 }
 
-/** The hash of the code a PC has now, which the mint keeps from here on. */
+/** The hash of the code a PC has now, which the mint keeps from here on. A PC
+ *  still on a license we issued by hand has no code the mint knows, so a made-up
+ *  hash stands for it until its first license from the mint. */
 export async function hashOfPc(machine, { token = process.env.MINT_ADMIN_TOKEN, base = MINT, fetch = globalThis.fetch } = {}) {
   const now = await askForPc({ machine_codes: [machine], keep: true }, { token, base, fetch });
-  const hash = Object.values(now)[0]?.code;
-  if (!hash) throw new Error("the license mint never sent that PC a license; for one we issued by hand use --license");
-  return hash;
+  const pc = Object.values(now)[0];
+  if (!pc) throw new Error("that PC is not in the license list, or its license was revoked");
+  if (pc.code) return pc.code;
+  const code = randomBytes(32).toString("hex");
+  await askForPc({ hand: [{ machine_code: machine, code }] }, { token, base, fetch });
+  return code;
 }
 
 /** The hash of the code a hand-issued license gives, from the file we sent. The

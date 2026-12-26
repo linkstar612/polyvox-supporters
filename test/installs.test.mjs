@@ -104,11 +104,15 @@ test("a PC is tied by its Machine Code or its license file, which reach the mint
   const fetch = async (_url, init) => {
     const body = JSON.parse(init.body);
     seen.push(body);
-    return Response.json({ now: body.machine_codes ? { "4430a8121a37": body.machine_codes[0] === "none" ? null : { code: WEEK2, install: null } } : {} });
+    const says = { none: null, byhand: { code: null, install: null } };
+    return Response.json({ now: body.machine_codes ? { pc: says[body.machine_codes[0]] === undefined ? { code: WEEK2, install: null } : says[body.machine_codes[0]] } : {} });
   };
   assert.equal(await hashOfPc("4430-A812-1A37", { token: "t", fetch }), WEEK2);
   assert.equal(seen[0].keep, true);
-  await assert.rejects(hashOfPc("none", { token: "t", fetch }), /never sent that PC a license/);
+  await assert.rejects(hashOfPc("none", { token: "t", fetch }), /not in the license list/);
+  const standIn = await hashOfPc("byhand", { token: "t", fetch });
+  assert.match(standIn, /^[0-9a-f]{64}$/);
+  assert.deepEqual(seen.at(-1), { hand: [{ machine_code: "byhand", code: standIn }] });
   await assert.rejects(hashOfPc("4430-A812-1A37", { token: "", fetch }), /MINT_ADMIN_TOKEN/);
 
   const license = JSON.stringify({ licensee: "Lin-", hwid_hash: "1A2B-3C4D-5E6F", signature: "x" }, null, 2);
