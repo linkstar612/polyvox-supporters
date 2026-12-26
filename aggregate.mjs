@@ -264,10 +264,12 @@ const listedDevelopers = readDevelopers(overrides.developers);
 // R-PQB.3: an app's license is renewed every week and its code with it, so the
 // mint is asked which code every install we know has now (installs.mjs). The
 // last good answers stay when it cannot be reached.
-const mintToken = process.env.MINT_ADMIN_TOKEN;
+const cardToken = process.env.MINT_CARD_TOKEN;
 const mintBase = (process.env.MINT_BASE_URL ?? MINT_BASE_URL).replace(/[/]+$/, "");
 cardOwners.now = readNow(cardOwnersFile.now);
-if (mintToken) {
+if (!cardToken) {
+  console.warn("MINT_CARD_TOKEN not set. A supporter whose license was renewed since the last run is not followed.");
+} else {
   const known = [
     ...Object.values(cardOwners.owners),
     ...Object.values(cardOwners.approved).flat(),
@@ -276,7 +278,7 @@ if (mintToken) {
     ...records.map(codeFrom).filter(Boolean).map(hashCode),
   ];
   try {
-    cardOwners.now = await askMint(known, { base: mintBase, token: mintToken, previous: cardOwners.now });
+    cardOwners.now = await askMint(known, { base: mintBase, token: cardToken, previous: cardOwners.now });
     console.log(`Installs: ${Object.keys(cardOwners.now).length} of ${new Set(known).size} known codes placed`);
   } catch (e) {
     console.error(`Renewed codes not read (${e.message}); the last ones stay.`);
@@ -319,6 +321,7 @@ for (const goal of manifest.goals) {
 // Read before the wall is built, because the era the mint proved is what earns
 // the pre-alpha trophy on a supporter card.
 let mintTesters = Array.isArray(manifest.testers) ? manifest.testers : [];
+const mintToken = process.env.MINT_ADMIN_TOKEN;
 if (!mintToken) {
   console.warn("MINT_ADMIN_TOKEN not set. Tester wall skipped; manifest.testers left unchanged.");
 } else {

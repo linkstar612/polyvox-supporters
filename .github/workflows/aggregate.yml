@@ -70,6 +70,10 @@ jobs:
           # value as the Worker's ADMIN_TOKEN secret. Unset leaves
           # manifest.testers exactly as the last good run wrote it.
           MINT_ADMIN_TOKEN: ${{ secrets.MINT_ADMIN_TOKEN }}
+          # polyvox-vrc R-PQB.3: asks the mint which code each known PC has
+          # since its license was renewed (installs.mjs). It opens that question
+          # and nothing else. Same value as the Worker's CARD_TOKEN secret.
+          MINT_CARD_TOKEN: ${{ secrets.MINT_CARD_TOKEN }}
           # Only a Ko-fi dispatch carries a ledger entry. A `stripe-payment`
           # one has no payload, and ledger-append must never see it.
           IS_KOFI: ${{ github.event_name == 'repository_dispatch' && github.event.action == 'kofi-donation' }}

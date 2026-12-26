@@ -35,7 +35,7 @@ export async function askMint(hashes, { base, token, previous = {}, fetch = glob
   const asked = [...new Set(known.flatMap((h) => (previous[h] ? [h, previous[h].code] : [h])))];
   const answers = {};
   for (let i = 0; i < asked.length; i += PER_REQUEST) {
-    const res = await fetch(`${base}/admin/card-codes`, {
+    const res = await fetch(`${base}/card-codes`, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify({ codes: asked.slice(i, i + PER_REQUEST) }),

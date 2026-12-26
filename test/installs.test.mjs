@@ -90,7 +90,7 @@ test("the mint is asked about hashes only, a few at a time, and a forgotten code
   const out = await askMint([WEEK1, ...many, "not a hash"], { base: "https://mint.example", token: "t", previous: { [WEEK1]: { code: WEEK2, install: INSTALL } }, fetch });
   assert.deepEqual(out, { [WEEK1]: { code: WEEK3, install: INSTALL }, [many[0]]: { code: many[0], install: null } });
   assert.deepEqual(seen.map((s) => s.count), [25, 7]);
-  assert.ok(seen.every((s) => s.url === "https://mint.example/admin/card-codes" && s.auth === "Bearer t"));
+  assert.ok(seen.every((s) => s.url === "https://mint.example/card-codes" && s.auth === "Bearer t"));
   await assert.rejects(askMint([WEEK1], { base: "x", token: "t", fetch: async () => new Response("", { status: 503 }) }), /503/);
 });
 
