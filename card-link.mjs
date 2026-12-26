@@ -1,15 +1,21 @@
 #!/usr/bin/env bun
-// Ties a donation code somebody sent us to their card on the wall (polyvox-vrc
-// R-PQB.1).
+// Ties a PC to its owner's card on the wall (polyvox-vrc R-PQB.1, R-PQB.3).
 //
 // A payment without a code (a WeChat or Alipay collection code, a Ko-fi tip)
 // puts a name on the wall that no install can edit: the app keeps that
-// person's card on their PC and sends nothing. They send us their code from
-// the app's Card page, and once we know it is them:
+// person's card on their PC and sends nothing. Once we know which PC is theirs,
+// or they sent us their code from the app's Card page:
 //
-//   bun card-link.mjs "<name>" PV-XXXXXX             tie it, on GitHub, at once
-//   bun card-link.mjs "<name>" PV-XXXXXX --dry-run   say what it would do
-//   bun card-link.mjs                                who has no code yet
+//   bun card-link.mjs "<name>" PV-XXXXXX            the code they sent
+//   bun card-link.mjs "<name>" --pc <Machine Code>  a PC of the license list
+//   bun card-link.mjs "<name>" --license <file>     a license we issued by hand
+//   bun card-link.mjs ... --dry-run                 say what it would do
+//   bun card-link.mjs                               who has no code yet
+//
+// `--pc` and `--license` need MINT_ADMIN_TOKEN: the license mint knows the code
+// of each PC and remembers it from then on, so the card follows the PC through
+// every renewal of its license (installs.mjs). The Machine Code goes to the mint
+// only, never into this repo.
 //
 // The name on a payment is free text and the wall is public, so anybody can
 // ask for any card. Ask the person themselves, where you know them, before you
@@ -26,20 +32,22 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { cardCodes, fold, hashCode } from "./cards.mjs";
+import { codeHash, donationCode } from "./worker/card-route.js";
 
 const OWNERS = "card-owners.json";
 const CODE = /^PV-[A-Z2-7]{6}$/;
+const MINT = process.env.MINT_BASE_URL ?? "https://polyvox-license-mint.terry61295.workers.dev";
 
-/** `file` (card-owners.json) with `code` tied to the card `name`:
- *  `{ file, hash }`, with `already` when it was tied before, or `{ error }`.
- *  `cards` are the wall's names as they were paid, case-folded
+/** `file` (card-owners.json) with `code`, or its `hash`, tied to the card
+ *  `name`: `{ file, hash }`, with `already` when it was tied before, or
+ *  `{ error }`. `cards` are the wall's names as they were paid, case-folded
  *  (bands-earned.json), which an edited display name does not change. */
-export function linkCode(file, { name, code, cards }) {
+export function linkCode(file, { name, code, hash: known, cards }) {
   const typed = String(code ?? "").trim().toUpperCase();
-  if (!CODE.test(typed)) return { error: `"${code}" is not a code: PV- and six letters or digits from 2 to 7` };
+  if (!known && !CODE.test(typed)) return { error: `"${code}" is not a code: PV- and six letters or digits from 2 to 7` };
   const key = fold(name);
   if (!cards.includes(key)) return { error: `nobody on the wall paid as "${name}"` };
-  const hash = hashCode(typed);
+  const hash = known ?? hashCode(typed);
   const held = cardCodes(file).get(hash);
   if (held === key) return { file, hash, already: true };
   // A code with two cards edits neither (cards.mjs `cardCodes`).
@@ -54,15 +62,44 @@ export function unlinked(file, cards) {
   return cards.filter((name) => !linked.has(name));
 }
 
+/** The hash of the code a PC has now, which the mint keeps from here on. */
+export async function hashOfPc(machine, { token = process.env.MINT_ADMIN_TOKEN, base = MINT, fetch = globalThis.fetch } = {}) {
+  const now = await askForPc({ machine_codes: [machine], keep: true }, { token, base, fetch });
+  const hash = Object.values(now)[0]?.code;
+  if (!hash) throw new Error("the license mint never sent that PC a license; for one we issued by hand use --license");
+  return hash;
+}
+
+/** The hash of the code a hand-issued license gives, from the file we sent. The
+ *  mint is told whose it is, so it finds the PC once it renews. */
+export async function hashOfLicense(text, { token = process.env.MINT_ADMIN_TOKEN, base = MINT, fetch = globalThis.fetch } = {}) {
+  const code = await codeHash(await donationCode(text));
+  await askForPc({ hand: [{ machine_code: JSON.parse(text).hwid_hash, code }] }, { token, base, fetch });
+  return code;
+}
+
+async function askForPc(body, { token, base, fetch }) {
+  if (!token) throw new Error("MINT_ADMIN_TOKEN is not set");
+  const res = await fetch(`${base}/admin/card-codes`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`the license mint answered ${res.status}`);
+  return (await res.json()).now;
+}
+
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true });
   if (r.status !== 0) throw new Error(`git ${args[0]}: ${r.stderr.trim()}`);
   return r.stdout;
 }
 
-function main() {
+async function main() {
   const dry = process.argv.includes("--dry-run");
-  const [name, code] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+  const [name, second] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+  const [byPc, byLicense] = ["--pc", "--license"].map((flag) => process.argv.includes(flag));
+  const code = byPc || byLicense ? undefined : second;
   const here = import.meta.dirname;
   git(here, "fetch", "-q", "origin", "main");
   const published = (file) => JSON.parse(git(here, "show", `origin/main:${file}`));
@@ -71,7 +108,8 @@ function main() {
     console.log(`No code yet:\n  ${unlinked(published(OWNERS), cards).join("\n  ")}`);
     return 0;
   }
-  const seen = linkCode(published(OWNERS), { name, code, cards });
+  const hash = byPc ? await hashOfPc(second) : byLicense ? await hashOfLicense(readFileSync(second, "utf8")) : undefined;
+  const seen = linkCode(published(OWNERS), { name, code, hash, cards });
   if (seen.error) {
     console.error(seen.error);
     return 1;
@@ -86,7 +124,7 @@ function main() {
     // The bot may publish in between, so a refused push starts again on its commit.
     for (let left = 3; ; left -= 1) {
       const at = path.join(dir, OWNERS);
-      const next = linkCode(JSON.parse(readFileSync(at, "utf8")), { name, code, cards });
+      const next = linkCode(JSON.parse(readFileSync(at, "utf8")), { name, code, hash, cards });
       if (next.error) throw new Error(next.error);
       writeFileSync(at, `${JSON.stringify(next.file, null, 2)}\n`);
       git(dir, "commit", "-q", "-m", `cards: ${name} can edit their card`, OWNERS);
@@ -106,4 +144,4 @@ function main() {
   return 0;
 }
 
-if (import.meta.main) process.exit(main());
+if (import.meta.main) process.exit(await main());

@@ -41,7 +41,9 @@ import {
   applyAliases,
   buildUnlocks,
   buildWall,
+  codeFrom,
   fold,
+  hashCode,
   linkByCode,
   markFirstOfMonth,
   mergeTesters,
@@ -57,6 +59,7 @@ import {
 } from "./cards.mjs";
 import { CARD_PRESETS } from "./card-edit.mjs";
 import { bindCardOwners } from "./card-owners.mjs";
+import { askMint, editsByInstall, readNow, withInstall } from "./installs.mjs";
 import { withoutReported } from "./reports.mjs";
 import { applyFounderNumbers, assignFounders, founderBlock, founderPlusKeys, heldNumbers } from "./founders.mjs";
 
@@ -64,7 +67,7 @@ const FOUNDERS_ASSIGNED_COMMENT =
   "Every Founder number ever given (R-OXB.3), append-only. aggregate.mjs reads it, adds the next numbers for new Founders and writes it back; a run never renumbers or removes anybody. `key` is the case-folded wall name, or anon:<digest> for a Founder pack bought with no name. `kind` is gift (gave before launch), founder or founder_plus. Editing an entry by hand is how the owner corrects one (a refund, a merge).";
 
 const CARD_OWNERS_COMMENT =
-  "Which donation code owns each supporter card (security audit 2026-12-15). `owners` maps the case-folded card name to the SHA-256 of the first donation code ever paid under that name; aggregate.mjs adds new names in payment order and never changes one already here. Only an owning code edits the card (manifest.card_codes) and unlocks its trophies; another code paying under the name still adds to the card's total. `approved` is edited by hand only: add a name with a list of code hashes to let a supporter's second install own the card too.";
+  "Which donation code owns each supporter card (security audit 2026-12-15). `owners` maps the case-folded card name to the SHA-256 of the first donation code ever paid under that name; aggregate.mjs adds new names in payment order and never changes one already here. Only an owning code edits the card (manifest.card_codes) and unlocks its trophies; another code paying under the name still adds to the card's total. `approved` is edited by hand only: add a name with a list of code hashes to let a supporter's second install own the card too (card-link.mjs does it). `now` is written by every run (installs.mjs): for each known code, the code that install has since its license was renewed, and the hash of its own key.";
 
 const BANDS_EARNED_COMMENT =
   "The highest band each supporter has reached, keyed by the case-folded card name, at the thresholds in force when they reached it (R-OJJ.10). aggregate.mjs reads it, shows the higher of this and today's band, and writes it back; an entry is never removed by a run, so a later rise in overrides.json -> bands never lowers anybody already on a band. Editing an entry by hand is how the owner corrects one (a refund, a merge).";
@@ -255,6 +258,30 @@ if (unknownCurrencies.size) {
 const cardOwnersFile = await read("card-owners.json", { owners: {}, approved: {} });
 // A run without Stripe binds nobody new: it may not see who paid first.
 const cardOwners = bindCardOwners(records, cardOwnersFile, { append: Boolean(key) });
+const cardEdits = await read("card-edits.json", { edits: {} });
+const listedDevelopers = readDevelopers(overrides.developers);
+
+// R-PQB.3: an app's license is renewed every week and its code with it, so the
+// mint is asked which code every install we know has now (installs.mjs). The
+// last good answers stay when it cannot be reached.
+const mintToken = process.env.MINT_ADMIN_TOKEN;
+const mintBase = (process.env.MINT_BASE_URL ?? MINT_BASE_URL).replace(/[/]+$/, "");
+cardOwners.now = readNow(cardOwnersFile.now);
+if (mintToken) {
+  const known = [
+    ...Object.values(cardOwners.owners),
+    ...Object.values(cardOwners.approved).flat(),
+    ...listedDevelopers.flatMap((d) => d.codes),
+    ...Object.keys(cardEdits.edits ?? {}),
+    ...records.map(codeFrom).filter(Boolean).map(hashCode),
+  ];
+  try {
+    cardOwners.now = await askMint(known, { base: mintBase, token: mintToken, previous: cardOwners.now });
+    console.log(`Installs: ${Object.keys(cardOwners.now).length} of ${new Set(known).size} known codes placed`);
+  } catch (e) {
+    console.error(`Renewed codes not read (${e.message}); the last ones stay.`);
+  }
+}
 await writeFile(
   "card-owners.json",
   `${JSON.stringify(
@@ -262,6 +289,7 @@ await writeFile(
       _comment: CARD_OWNERS_COMMENT,
       owners: cardOwners.owners,
       approved: cardOwners.approved,
+      now: cardOwners.now,
     },
     null,
     2,
@@ -291,13 +319,11 @@ for (const goal of manifest.goals) {
 // Read before the wall is built, because the era the mint proved is what earns
 // the pre-alpha trophy on a supporter card.
 let mintTesters = Array.isArray(manifest.testers) ? manifest.testers : [];
-const mintToken = process.env.MINT_ADMIN_TOKEN;
 if (!mintToken) {
   console.warn("MINT_ADMIN_TOKEN not set. Tester wall skipped; manifest.testers left unchanged.");
 } else {
-  const base = (process.env.MINT_BASE_URL ?? MINT_BASE_URL).replace(/[/]+$/, "");
   try {
-    const res = await fetch(`${base}/wall`, {
+    const res = await fetch(`${mintBase}/wall`, {
       headers: { authorization: `Bearer ${mintToken}` },
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -471,7 +497,7 @@ const owners = cardCodes(cardOwners);
 // R-PKT.3: a developer's install has every perk and a card of its own, apart
 // from the supporters (cards.mjs `developerCards`). Its code never edits a
 // supporter's card, even one it was once paid under.
-const developers = readDevelopers(overrides.developers);
+const developers = listedDevelopers.map((d) => ({ ...d, codes: withInstall(d.codes, cardOwners.now) }));
 const developerCodes = developers.flatMap((d) => d.codes);
 for (const code of developerCodes) owners.delete(code);
 manifest.card_codes = [...new Set([...owners.keys(), ...developerCodes])].sort();
@@ -485,33 +511,36 @@ manifest.card_ladder = {
 };
 // R-POZ.14: which codes hold a Founder number, before an edit renames a card.
 manifest.founder_codes = [...new Set([...founderCodes(owners, manifest.supporters), ...developerCodes])].sort();
-const cardEdits = await read("card-edits.json", { edits: {} });
+// R-PQB.3: one edit per install, and under which hash the doorman keeps it.
+const { edits, alias } = editsByInstall(cardEdits.edits ?? {}, cardOwners.now);
+manifest.card_alias = alias;
+const reverts = withInstall(overrides.card_edit_reverts ?? [], cardOwners.now);
 // R-PIY.8: a card saved with a Supporter Pass by somebody who never gave goes
 // after the givers. `pass_codes` lets the doorman take its next edit.
-const passWall = passCards(cardEdits.edits ?? {}, {
+const passWall = passCards(edits, {
   owners,
   skip: developerCodes,
   cards: manifest.supporters,
   names: [...(manifest.testers ?? []), ...developers].map((c) => c.name),
-  reverts: overrides.card_edit_reverts ?? [],
+  reverts,
 });
 for (const { hash, card } of passWall) owners.set(hash, card.name.trim().toLowerCase());
-manifest.pass_codes = passWall.map((p) => p.hash).sort();
+manifest.pass_codes = withInstall(passWall.map((p) => p.hash), cardOwners.now).sort();
 const paidWall = [...manifest.supporters, ...passWall.map((p) => p.card)];
 manifest.supporters = applyCardEdits(paidWall, {
-  edits: cardEdits.edits ?? {},
+  edits,
   owners,
-  reverts: overrides.card_edit_reverts ?? [],
+  reverts,
   today: new Date().toISOString().slice(0, 10),
 });
 
 // R-OSL.3 (D1001): a reported card is off the wall until the owner reviews it
 // (reports.mjs). The count is published so the page can say some are hidden.
 const editAt = new Map();
-for (const [hash, edit] of Object.entries(cardEdits.edits ?? {})) {
+for (const [hash, edit] of Object.entries(edits)) {
   const owner = owners.get(hash);
   const at = Date.parse(edit?.at ?? "");
-  if (owner && !Number.isNaN(at)) editAt.set(owner, at);
+  if (owner && !Number.isNaN(at)) editAt.set(owner, Math.max(at, editAt.get(owner) ?? 0));
 }
 const reportsFile = await read("reports.json", { reports: {} });
 const reported = withoutReported(paidWall, manifest.supporters, {
@@ -524,8 +553,8 @@ manifest.hidden_cards = reported.hidden;
 if (reported.hidden) console.log(`Reported cards hidden until reviewed: ${reported.hidden}`);
 
 manifest.developers = developerCards(developers, {
-  edits: cardEdits.edits ?? {},
-  reverts: overrides.card_edit_reverts ?? [],
+  edits,
+  reverts,
   taken: [...paidWall, ...manifest.supporters].map((c) => c.name),
 });
 console.log(`Developers: ${developers.length} listed, ${manifest.developers.length} with a saved card`);

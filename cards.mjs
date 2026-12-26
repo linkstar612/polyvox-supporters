@@ -28,6 +28,7 @@ import { createHash } from "node:crypto";
 
 import { CARD_CATALOG } from "./card-catalog.mjs";
 import { DOORMAN_PROGRESS, cardProgress, checkEdit, lookRefused, lookShape, perksBeyond, socialUrl } from "./card-edit.mjs";
+import { installs } from "./installs.mjs";
 import { LADDER } from "./ladder.mjs";
 import { livePass } from "./pass.mjs";
 
@@ -457,20 +458,32 @@ export function linkByCode(records) {
   });
 }
 
-/// Whether the code with this hash owns the card with this name: it is the
-/// card's first code (`binding.owners`) or one the owner approved by hand
-/// (`binding.approved`). `binding` is card-owners.mjs `bindCardOwners`.
+/// The card names each code hash owns: the card's first code
+/// (`binding.owners`), the ones the owner approved by hand
+/// (`binding.approved`), and every other code of an install that has one of
+/// those (`binding.now`, installs.mjs), since a renewed license is a new code.
+function ownedBy(binding) {
+  const names = new Map();
+  const add = (hash, name) => names.set(hash, (names.get(hash) ?? new Set()).add(name));
+  for (const [name, hash] of Object.entries(binding?.owners ?? {})) add(hash, name);
+  for (const [name, list] of Object.entries(binding?.approved ?? {})) {
+    for (const hash of Array.isArray(list) ? list : []) add(hash, name);
+  }
+  for (const group of installs(binding?.now)) {
+    const held = [...group].flatMap((hash) => [...(names.get(hash) ?? [])]);
+    for (const hash of group) for (const name of held) add(hash, name);
+  }
+  return names;
+}
+
+/// Whether the code with this hash owns the card with this name (`ownedBy`).
+/// `binding` is card-owners.mjs `bindCardOwners` with the mint's `now`.
 ///
 /// The name on a payment is free text, so it proves nothing about who paid.
 /// Somebody who pays under another supporter's name with their own code still
 /// adds money to that card, and owns nothing on it.
 export function codeOwns(binding, name, hash) {
-  const key = fold(name);
-  if (!key || !hash) return false;
-  const owners = binding?.owners ?? {};
-  if (Object.hasOwn(owners, key) && owners[key] === hash) return true;
-  const approved = binding?.approved ?? {};
-  return Object.hasOwn(approved, key) && Array.isArray(approved[key]) && approved[key].includes(hash);
+  return Boolean(fold(name) && ownedBy(binding).get(hash)?.has(fold(name)));
 }
 
 /// Which card each donation code names, keyed by the code's hash (R-OJJ.11).
@@ -480,14 +493,8 @@ export function codeOwns(binding, name, hash) {
 /// published as `manifest.card_codes`, which tells the doorman a code may edit
 /// a card and says nothing about which: the names stay in this function.
 export function cardCodes(binding) {
-  const names = new Map();
-  const add = (hash, name) => names.set(hash, (names.get(hash) ?? new Set()).add(name));
-  for (const [name, hash] of Object.entries(binding?.owners ?? {})) add(hash, name);
-  for (const [name, list] of Object.entries(binding?.approved ?? {})) {
-    for (const hash of Array.isArray(list) ? list : []) add(hash, name);
-  }
   const out = new Map();
-  for (const [hash, set] of names) if (set.size === 1) out.set(hash, [...set][0]);
+  for (const [hash, set] of ownedBy(binding)) if (set.size === 1) out.set(hash, [...set][0]);
   return out;
 }
 
@@ -505,7 +512,8 @@ const LOOK_FIELDS = ["motif", "frame", "plate", "emblem", "stamps", "title", "st
 /// `edits` is card-edits.json -> `edits`, keyed by code hash; `owners` is
 /// `cardCodes`. Every field is checked again with the Worker's own rules
 /// (card-edit.mjs), so a hand edit to the file cannot put anything on the wall
-/// the editor could not. `reverts` is overrides.json -> `card_edit_reverts`:
+/// the editor could not. A supporter with two PCs has an edit from each, and the
+/// newest is the card. `reverts` is overrides.json -> `card_edit_reverts`:
 /// a card name (as the ledger has it, or as edited) or a code hash, case-folded,
 /// and an edit it matches is ignored, which is how the owner undoes one.
 ///
@@ -520,7 +528,8 @@ const LOOK_FIELDS = ["motif", "frame", "plate", "emblem", "stamps", "title", "st
 export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts = [], today = "" } = {}) {
   const struck = new Set((reverts ?? []).map((r) => fold(r)));
   const byOwner = new Map();
-  for (const [hash, raw] of Object.entries(edits ?? {})) {
+  const oldestFirst = Object.entries(edits ?? {}).sort(([, a], [, b]) => String(a?.at ?? "").localeCompare(String(b?.at ?? "")));
+  for (const [hash, raw] of oldestFirst) {
     const owner = owners.get(hash);
     if (!owner || struck.has(fold(hash))) continue;
     byOwner.set(owner, { ...storedEdit(raw), pass: livePass(raw?.pass, today) });
@@ -723,7 +732,8 @@ export function developerCards(developers = [], { edits = {}, reverts = [], take
 /// "Its own card" is a card the code owns (`codeOwns` on `binding`), not any
 /// card whose name the payment carried: a payment under somebody else's name
 /// unlocks nothing of theirs. A code tied to a card by hand (card-link.mjs) was
-/// in no payment and unlocks what that card wears.
+/// in no payment and unlocks what that card wears. Every code of one install
+/// unlocks the same (installs.mjs).
 export function buildUnlocks(records, wall = [], binding = {}) {
   const byName = new Map((wall ?? []).map((s) => [fold(s?.name), s]));
   const out = {};
@@ -740,6 +750,10 @@ export function buildUnlocks(records, wall = [], binding = {}) {
   }
   for (const [key, name] of cardCodes(binding)) {
     if (!out[key] && byName.has(name)) add(key, byName.get(name).badges ?? []);
+  }
+  for (const group of installs(binding?.now)) {
+    const held = [...group].flatMap((key) => out[key] ?? []);
+    if (held.length) for (const key of group) add(key, held);
   }
   return out;
 }

@@ -21,7 +21,8 @@ the software-update channel.
 | `test/` | `npm test` (`node --test "test/**/*.test.mjs"`). No dependencies. |
 | `ledger.json` | Append-only record of donations Stripe cannot see. One entry per payment. |
 | `ledger-append.mjs` | Adds one entry from a `repository_dispatch` payload; dedupes and strips anything not allowlisted. |
-| `card-link.mjs` | Ties a donation code somebody sent us to their card on the wall. |
+| `card-link.mjs` | Ties a supporter's PC, or a donation code they sent us, to their card on the wall. |
+| `installs.mjs` | Asks the license mint which code each known PC has now, since a license is renewed every week and its code with it. |
 | `cn-record.mjs` | Turns a WeChat / Alipay bill line into a ledger entry and hands it to `ledger-append.mjs`. The manual half of the mainland rail. |
 | `overrides.json` | A standing per-goal $ nudge (added every month on a monthly goal), the CNY rate, the Afdian goal, and the tester-wall approval and strike lists. |
 | `wall.mjs` | Splits the opted-in roster into what is approved and what is waiting. |
@@ -170,11 +171,20 @@ you know it is them, tie it:
 
 ```
 bun card-link.mjs "<name on the wall>" PV-XXXXXX    # commits and pushes card-owners.json
+bun card-link.mjs "<name on the wall>" --pc <Machine Code>   # a PC of the license list we know is theirs
+bun card-link.mjs "<name on the wall>" --license <file>      # a license we issued by hand
 bun card-link.mjs                                    # who has no code yet
 ```
 
 It adds the code's hash under `approved`, which also serves a supporter's
 second PC. To hand a card to a different code, edit its `owners` entry.
+
+The app's license is renewed every week, and each renewal is another code. So
+every run asks the license mint which code each known PC has now and keeps the
+answer under `now` in `card-owners.json`. `card_codes` lists all of them, and
+`card_alias` tells the doorman under which one a card is stored. `--pc` and
+`--license` need `MINT_ADMIN_TOKEN`. The mint is asked with hashes, never with a
+name, and no Machine Code is written into this repo.
 
 To revert a card, add its name (as paid or as edited) or its key to
 `overrides.json` -> `card_edit_reverts`. The supporter can clear their own

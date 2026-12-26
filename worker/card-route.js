@@ -139,6 +139,12 @@ export async function donationCode(licenseText) {
 
 export const codeHash = async (code) => hex(await sha256(new TextEncoder().encode(code)));
 
+/** What stays the same when an install's license is renewed: the hash of its
+ *  device key, as the license mint gives it (license-mint `installHashOf`).
+ *  Null for a license that names no key. */
+export const installHash = async (deviceKey) =>
+  typeof deviceKey === "string" && deviceKey ? codeHash(`polyvox-card-install-v1\n${deviceKey}`) : null;
+
 // --- GitHub ------------------------------------------------------------------
 
 export function gh(env, path, init = {}) {
@@ -233,7 +239,8 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
   if (String(signed.hwid_hash ?? "").trim().toLowerCase() === TRANSFERABLE_HWID) {
     return json({ error: "license_not_machine_bound" }, 403);
   }
-  const key = await codeHash(await donationCode(fileText));
+  const code = await codeHash(await donationCode(fileText));
+  const install = await installHash(signed.device_key);
   // A pass that is forged, ended or another machine's reads as no pass: the
   // edit then opens what the card's gifts open.
   const pass = await readPass(body.pass, { hwidHash: signed.hwid_hash, now, keys: passKeys ?? PASS_KEYS_HEX.map(hexBytes) });
@@ -243,6 +250,10 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
 
   const manifest = await readRepoJson(env, MANIFEST_PATH);
   if (manifest.failed) return json({ error: "upstream" }, 502);
+  // R-PQB.3: a renewed license is another code of the same install, whose card
+  // is kept under one of them (installs.mjs `editsByInstall`).
+  const alias = manifest.data?.card_alias ?? {};
+  const key = alias[code] ?? alias[install] ?? code;
   // A card is owned through a gift, or kept from a pass (`manifest.pass_codes`).
   const given = (manifest.data?.card_codes ?? []).includes(key);
   const owns = given || (manifest.data?.pass_codes ?? []).includes(key);
