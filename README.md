@@ -21,6 +21,7 @@ the software-update channel.
 | `test/` | `npm test` (`node --test "test/**/*.test.mjs"`). No dependencies. |
 | `ledger.json` | Append-only record of donations Stripe cannot see. One entry per payment. |
 | `ledger-append.mjs` | Adds one entry from a `repository_dispatch` payload; dedupes and strips anything not allowlisted. |
+| `card-link.mjs` | Ties a donation code somebody sent us to their card on the wall. |
 | `cn-record.mjs` | Turns a WeChat / Alipay bill line into a ledger entry and hands it to `ledger-append.mjs`. The manual half of the mainland rail. |
 | `overrides.json` | A standing per-goal $ nudge (added every month on a monthly goal), the CNY rate, the Afdian goal, and the tester-wall approval and strike lists. |
 | `wall.mjs` | Splits the opted-in roster into what is approved and what is waiting. |
@@ -159,15 +160,21 @@ maps the case-folded name to the SHA-256 of that code, the aggregator adds new
 names in payment order and never changes one already there. Another code that
 later pays under an owned name still adds its money to the card, but it
 cannot edit the card, does not unlock its trophies and does not take its
-Founder number. A code that owns two cards edits neither. To let a supporter's
-second install own the card too, add the hash of its code under `approved`:
+Founder number. A code that owns two cards edits neither.
 
-```json
-"approved": { "mei": ["<sha256 of PV-XXXXXX>"] }
+**A card nobody can edit yet.** A payment without a code (a WeChat or Alipay
+collection code, a tip with no note) puts a name on the wall that no install
+owns, and the app then keeps that person's card on their PC. They ask from the
+app's Card page, which sends their code to the owner's Discord channel. Once
+you know it is them, tie it:
+
+```
+bun card-link.mjs "<name on the wall>" PV-XXXXXX    # commits and pushes card-owners.json
+bun card-link.mjs                                    # who has no code yet
 ```
 
-(`node -e "console.log(require('crypto').createHash('sha256').update('PV-XXXXXX').digest('hex'))"`).
-To hand a card to a different code, edit its `owners` entry.
+It adds the code's hash under `approved`, which also serves a supporter's
+second PC. To hand a card to a different code, edit its `owners` entry.
 
 To revert a card, add its name (as paid or as edited) or its key to
 `overrides.json` -> `card_edit_reverts`. The supporter can clear their own

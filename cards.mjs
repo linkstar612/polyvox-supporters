@@ -722,19 +722,24 @@ export function developerCards(developers = [], { edits = {}, reverts = [], take
 ///
 /// "Its own card" is a card the code owns (`codeOwns` on `binding`), not any
 /// card whose name the payment carried: a payment under somebody else's name
-/// unlocks nothing of theirs.
+/// unlocks nothing of theirs. A code tied to a card by hand (card-link.mjs) was
+/// in no payment and unlocks what that card wears.
 export function buildUnlocks(records, wall = [], binding = {}) {
   const byName = new Map((wall ?? []).map((s) => [fold(s?.name), s]));
   const out = {};
+  const add = (key, more) => {
+    const ids = new Set([...(out[key] ?? ["first_light"]), ...more]);
+    out[key] = [...ids].sort((a, b) => (BADGE_RANK.get(a) ?? 99) - (BADGE_RANK.get(b) ?? 99));
+  };
   for (const r of records ?? []) {
     const code = codeFrom(r);
     if (!code) continue;
     const key = hashCode(code);
-    const ids = new Set(out[key] ?? ["first_light"]);
-    if (r.first_of_month === true) ids.add("first_of_month");
     const own = codeOwns(binding, r.name, key) ? byName.get(fold(r.name)) : null;
-    for (const b of own?.badges ?? []) ids.add(b);
-    out[key] = [...ids].sort((a, b) => (BADGE_RANK.get(a) ?? 99) - (BADGE_RANK.get(b) ?? 99));
+    add(key, [...(r.first_of_month === true ? ["first_of_month"] : []), ...(own?.badges ?? [])]);
+  }
+  for (const [key, name] of cardCodes(binding)) {
+    if (!out[key] && byName.has(name)) add(key, byName.get(name).badges ?? []);
   }
   return out;
 }
