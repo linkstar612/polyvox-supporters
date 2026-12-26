@@ -122,6 +122,18 @@ test("a code that names no card is refused with 403 and writes nothing", async (
   assert.equal(github.calls.some((c) => c.method === "PUT"), false);
 });
 
+test("the first license of a PC proves its card after a renewal, and the renewed one does not", async () => {
+  // Why the app keeps the first one (polyvox-vrc R-PQB.2): the code is made from
+  // the file's bytes, so another date or a device key makes another code.
+  const first = await licenseText();
+  const github = fakeGitHub({ cardCodes: [await codeHash(await donationCode(first))] });
+  for (const over of [{ issued_at: "2026-09-08" }, { device_key: "a-device-key" }]) {
+    const r = await post({ license: await licenseText(over), name: "Mei" }, { github });
+    assert.deepEqual(r, { status: 403, body: { error: "no_card" } }, JSON.stringify(over));
+  }
+  assert.equal((await post({ license: first, name: "Mei" }, { github })).status, 200);
+});
+
 test("an unsigned, forged or transferable license is 403 before any GitHub call", async () => {
   const github = fakeGitHub();
   const forged = JSON.stringify({ ...JSON.parse(await licenseText()), licensee: "someone else" });
