@@ -18,6 +18,10 @@ const KEEP_S = 86_400;
 /// The copy's place in the cache. No door of this Worker has this address.
 const COPY = "https://doorman.getpolyvox.com/wall/copy";
 
+/** An ETag without its weak mark. Cloudflare marks ours weak where it compresses the answer,
+ *  and the app names it back that way. */
+const plain = (etag) => etag?.replace(/^W\//, "");
+
 /** `now` and `cache` are injectable for the tests. */
 export async function handleWall(request, env, { now = Date.now(), cache = caches.default } = {}) {
   if (!env.GH_TOKEN || !env.GH_REPO) return json({ error: "not_configured" }, 503);
@@ -42,6 +46,6 @@ export async function handleWall(request, env, { now = Date.now(), cache = cache
     "cache-control": `public, max-age=${FRESH_S}`,
     ...(list.etag ? { etag: list.etag } : {}),
   };
-  const same = list.etag && request.headers.get("if-none-match") === list.etag;
+  const same = list.etag && plain(request.headers.get("if-none-match")) === plain(list.etag);
   return same ? new Response(null, { status: 304, headers }) : new Response(list.text, { headers });
 }
