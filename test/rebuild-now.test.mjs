@@ -198,3 +198,29 @@ test("a signed Stripe event rebuilds here and asks the Action as well; a failure
   assert.ok(bad.said.some((line) => line.includes("left to the Action")));
   assert.equal(bad.seen.filter((s) => s === `POST ${GH}dispatches`).length, 1);
 });
+
+// R-PRT.9: the name at the checkout is optional, and a buyer who left it empty had a number and nothing to see.
+test("a pack bought without a name opens the app's card, and the name typed there gets the number", async () => {
+  const hash = hashCode("PV-ABCDEF");
+  const { custom_fields: _, ...blank } = PACK;
+  const bought = await onMain(repo(), () => rebuildNow(ENV), { sessions: [blank] });
+  assert.ok(!bought.list.supporters.some((s) => s.founder_no === 2), "nobody knows a name yet");
+  assert.deepEqual(bought.list.unnamed_codes, [hash]);
+  for (const codes of ["card_codes", "founder_codes"]) assert.ok(bought.list[codes].includes(hash), codes);
+  assert.deepEqual([bought.list.card_ladder[hash], bought.list.founder_numbers[hash]], ["silver", 2]);
+
+  const files = new Map(bought.main.files);
+  files.set("card-edits.json", text({ edits: { [hash]: { name: "Una", background: "dusk", at: "2026-12-27T20:30:00.000Z" } } }));
+  const { list, main } = await onMain(files, () => rebuildNow(ENV), { sessions: [blank] });
+  const una = list.supporters.find((s) => s.name === "Una");
+  assert.deepEqual([una.founder_no, una.founder_kind, una.band, una.background], [2, "founder", "silver", "dusk"]);
+  assert.deepEqual([list.founders.sold, list.unnamed_codes, list.founder_numbers[hash]], [2, [], 2]);
+  assert.deepEqual(JSON.parse(main.files.get("founders-assigned.json")).assigned.map((a) => [a.no, a.key]), [[1, "bo"], [2, "una"]]);
+
+  // The next run reads the name from the card's owner, and a cleared card keeps its place.
+  const later = new Map(main.files);
+  later.set("card-edits.json", text({ edits: { [hash]: { at: "2026-12-27T21:00:00.000Z" } } }));
+  const cleared = (await onMain(later, () => rebuildNow(ENV), { sessions: [blank] })).list;
+  assert.equal(cleared.supporters.find((s) => s.founder_no === 2)?.name.toLowerCase(), "una");
+  assert.equal(cleared.founders.sold, 2);
+});

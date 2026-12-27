@@ -124,9 +124,11 @@ export function founderKey(r, { purchase = false, owners = null } = {}) {
   const code = codeFrom(r);
   const stranger = Boolean(owners && name && code && !codeOwns(owners, name, hashCode(code)));
   if (name && !stranger) return name;
-  if (!purchase || !str(r?.id)) return "";
-  return `anon:${createHash("sha256").update(str(r.id)).digest("hex").slice(0, 16)}`;
+  return purchase ? saleKey(r) : "";
 }
+
+/** The key of a sale no name was put on. */
+const saleKey = (r) => (str(r?.id) ? `anon:${createHash("sha256").update(str(r.id)).digest("hex").slice(0, 16)}` : "");
 
 /** `list` in the order the gifts were made. Month first. Within a month the
  *  records keep their input order (stripe, then the ledger in file order,
@@ -197,6 +199,13 @@ export function assignFounders(records, { assigned = [], settings: raw, append =
   const claimed = new Set();
   const take = (r, kind, purchase) => {
     const key = founderKey(r, { purchase, owners });
+    // A pack bought without a name has its number under the sale. Once its
+    // buyer typed a name on their card (unnamed.mjs), the number goes there.
+    const sale = append && purchase && key ? kept.findIndex((a) => a.key === saleKey(r)) : -1;
+    if (sale >= 0 && !taken.has(key)) {
+      kept[sale] = { ...kept[sale], key };
+      taken.add(key);
+    }
     const again = Boolean(key) && claimed.has(key);
     if (key) claimed.add(key);
     if (purchase && key && (again || (fold(r?.name) && key !== fold(r.name)))) {

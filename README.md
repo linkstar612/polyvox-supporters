@@ -28,6 +28,7 @@ the software-update channel.
 | `wall.mjs` | Splits the opted-in roster into what is approved and what is waiting. |
 | `wall-pending.json` | Opted-in testers waiting for the owner. Rebuilt every run; a queue, never a roster. |
 | `rebuild.mjs` | One rebuild of `manifest.json` from every rail. GitHub Actions runs it through `aggregate.mjs`, the doorman through `worker/rebuild-now.js`. |
+| `unnamed.mjs` | Whose payment one without a name is: the card of its install, or the name typed there since. |
 | `worker/rebuild-now.js` | The same rebuild inside the doorman, as one commit on main, a few seconds after a payment or a saved card. Needs `STRIPE_RESTRICTED_KEY` on the Worker, the value the Action has. The Action still runs after it. |
 | `worker/index.js` | What wrangler deploys: `kofi-doorman.js`, and `SupportersBell`, which the payment server (polyvox-vrc `worker/usage-gateway`) rings when a Founder pack or a tip is paid on HGM LLC's Stripe account. |
 | `worker/kofi-doorman.js` | Cloudflare Worker that turns a Ko-fi webhook into a `repository_dispatch`. |

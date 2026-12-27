@@ -334,3 +334,16 @@ test("a device-bound license from the mint is accepted, and its code is its own 
   assert.equal(r.status, 200);
   assert.equal(r.body.key, key);
 });
+
+test("whoever paid without a name puts one on their first card, and not somebody else's (R-PRT.9)", async () => {
+  const license = await licenseText();
+  const hash = await codeHash(await donationCode(license));
+  const github = fakeGitHub({ cardCodes: [hash] });
+  github.files.set("manifest.json", JSON.stringify({ card_codes: [hash], unnamed_codes: [hash], supporters: [{ name: "Mei" }] }));
+  for (const [name, error] of [[undefined, "name_needed"], ["mei", "name_taken"]]) {
+    assert.deepEqual(await post({ license, name, accent: "sky" }, { github }), { status: 400, body: { error } });
+  }
+  assert.equal(github.calls.some((c) => c.method === "PUT"), false);
+  assert.equal((await post({ license, name: "Una", accent: "sky" }, { github })).status, 200);
+  assert.equal(JSON.parse(github.files.get("card-edits.json")).edits[hash].name, "Una");
+});

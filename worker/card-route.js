@@ -289,6 +289,8 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
   // A card is owned through a gift, or kept from a pass (`manifest.pass_codes`).
   const given = (manifest.data?.card_codes ?? []).includes(key);
   const owns = given || (manifest.data?.pass_codes ?? []).includes(key);
+  // Somebody who paid without a name: the first card they save gives them one.
+  const unnamed = (manifest.data?.unnamed_codes ?? []).includes(key);
   // A pass gives its holder a card of their own, never one under another install.
   if (!owns && (other || (!pass && !clear && !renew))) return json({ error: "no_card" }, 403);
 
@@ -324,9 +326,9 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
     // owner wait to edit their card.
     const same = pass?.level === stored?.pass?.level && pass?.until === stored?.pass?.until;
     if (renew && (!wears(stored) || same)) return json({ ok: true, key, edit: stored ?? {} });
-    // A card with no gift behind it has only the name its owner types, and may
-    // not take one the wall already wears.
-    if (!given && !clear && !renew) {
+    // A card with no gift behind it, or none with a name on it, has only the
+    // name its owner types, and may not take one the wall already wears.
+    if ((!given || unnamed) && !clear && !renew) {
       const name = fold(checked.edit.name);
       if (!name) return json({ error: "name_needed" }, 400);
       if (name !== fold(stored?.name) && wallNames(manifest.data).has(name)) return json({ error: "name_taken" }, 400);

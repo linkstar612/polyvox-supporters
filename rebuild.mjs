@@ -60,10 +60,11 @@ import { CARD_PRESETS } from "./card-edit.mjs";
 import { bindCardOwners } from "./card-owners.mjs";
 import { askMint, editsByInstall, readNow, withInstall } from "./installs.mjs";
 import { withoutReported } from "./reports.mjs";
-import { applyFounderNumbers, assignFounders, founderBlock, founderPlusKeys, heldNumbers } from "./founders.mjs";
+import { nameLater, unnamedInstalls } from "./unnamed.mjs";
+import { applyFounderNumbers, assignFounders, founderBlock, founderKey, founderPlusKeys, heldNumbers } from "./founders.mjs";
 
 const FOUNDERS_ASSIGNED_COMMENT =
-  "Every Founder number ever given (R-OXB.3), append-only. aggregate.mjs reads it, adds the next numbers for new Founders and writes it back; a run never renumbers or removes anybody. `key` is the case-folded wall name, or anon:<digest> for a Founder pack bought with no name. `kind` is gift (gave before launch), founder or founder_plus. Editing an entry by hand is how the owner corrects one (a refund, a merge).";
+  "Every Founder number ever given (R-OXB.3), append-only. aggregate.mjs reads it, adds the next numbers for new Founders and writes it back; a run never renumbers or removes anybody. `key` is the case-folded wall name, or anon:<digest> for a Founder pack bought with no name, until its buyer types one on their card. `kind` is gift (gave before launch), founder or founder_plus. Editing an entry by hand is how the owner corrects one (a refund, a merge).";
 
 const CARD_OWNERS_COMMENT =
   "Which donation code owns each supporter card (security audit 2026-12-15). `owners` maps the case-folded card name to the SHA-256 of the first donation code ever paid under that name; aggregate.mjs adds new names in payment order and never changes one already here. Only an owning code edits the card (manifest.card_codes) and unlocks its trophies; another code paying under the name still adds to the card's total. `approved` is edited by hand only: add a name with a list of code hashes to let a supporter's second install own the card too (card-link.mjs does it). `now` is written by every run (installs.mjs): for each known code, the code that install has since its license was renewed, and the hash of its own key.";
@@ -214,7 +215,7 @@ export async function rebuild({ readText, writeText, env, donateOn = () => donat
   // Both rails now speak amount+currency; the USD conversion happens once, here.
   // The first-of-the-month trophy is marked on the records themselves, after the
   // aliases, so it rides into the wall and the unlocks with everything else.
-  const { records, untimed } = markFirstOfMonth(
+  const { records: paid, untimed } = markFirstOfMonth(
     // A blank-name payment carrying a donation code that already names a card
     // joins that card (cards.mjs). After the aliases, so the merged name carries.
     linkByCode(
@@ -246,7 +247,7 @@ export async function rebuild({ readText, writeText, env, donateOn = () => donat
   // carries the name, so an order that opened a month hands the trophy to that
   // row. Anybody else anonymous leaves their month unclaimed.
   const afdianFirsts = new Set(
-    records
+    paid
       .filter((r) => r.first_of_month && r.platform === "afdian" && r.afdian_user_id)
       .map((r) => `afdian-sponsor:${r.afdian_user_id}`),
   );
@@ -262,10 +263,19 @@ export async function rebuild({ readText, writeText, env, donateOn = () => donat
   // only the binding decides who edits a card, whose trophies a code unlocks and
   // whose Founder number a payment can take.
   const cardOwnersFile = await read("card-owners.json", { owners: {}, approved: {} });
-  // A run without Stripe binds nobody new: it may not see who paid first.
-  const cardOwners = bindCardOwners(records, cardOwnersFile, { append: Boolean(key) });
   const cardEdits = await read("card-edits.json", { edits: {} });
   const listedDevelopers = readDevelopers(overrides.developers);
+  // Before anything is keyed on a name: a payment without one gets the name of
+  // the card its install has, or the one it typed there since (unnamed.mjs).
+  const known = {
+    binding: { ...cardOwnersFile, now: readNow(cardOwnersFile.now) },
+    edits: cardEdits.edits,
+    taken: [...(manifest.testers ?? []), ...listedDevelopers].map((c) => c?.name),
+    reverts: overrides.card_edit_reverts,
+  };
+  const records = nameLater(paid, known);
+  // A run without Stripe binds nobody new: it may not see who paid first.
+  const cardOwners = bindCardOwners(records, cardOwnersFile, { append: Boolean(key) });
 
   // R-PQB.3: an app's license is renewed every week and its code with it, so the
   // mint is asked which code every install we know has now (installs.mjs). The
@@ -276,7 +286,7 @@ export async function rebuild({ readText, writeText, env, donateOn = () => donat
   if (!cardToken) {
     console.warn("MINT_CARD_TOKEN not set. A supporter whose license was renewed since the last run is not followed.");
   } else {
-    const known = [
+    const codes = [
       ...Object.values(cardOwners.owners),
       ...Object.values(cardOwners.approved).flat(),
       ...listedDevelopers.flatMap((d) => d.codes),
@@ -284,8 +294,8 @@ export async function rebuild({ readText, writeText, env, donateOn = () => donat
       ...records.map(codeFrom).filter(Boolean).map(hashCode),
     ];
     try {
-      cardOwners.now = await askMint(known, { base: mintBase, token: cardToken, previous: cardOwners.now });
-      console.log(`Installs: ${Object.keys(cardOwners.now).length} of ${new Set(known).size} known codes placed`);
+      cardOwners.now = await askMint(codes, { base: mintBase, token: cardToken, previous: cardOwners.now });
+      console.log(`Installs: ${Object.keys(cardOwners.now).length} of ${new Set(codes).size} known codes placed`);
     } catch (e) {
       console.error(`Renewed codes not read (${e.message}); the last ones stay.`);
     }
@@ -492,7 +502,7 @@ export async function rebuild({ readText, writeText, env, donateOn = () => donat
   for (const id of founderRun.collisions) {
     console.warn(`FOUNDER NAME COLLISION ${id}: a sale under a name that already holds a number or is owned by another code. Review founders-assigned.json.`);
   }
-  for (const { id, no } of heldNumbers(stripeReversed, founderRun.assigned, { owners: cardOwners })) {
+  for (const { id, no } of heldNumbers(nameLater(stripeReversed, known), founderRun.assigned, { owners: cardOwners })) {
     console.warn(`FOUNDER REVERSED ${id}: refunded or disputed, and its name holds No. ${no}. Correct founders-assigned.json by hand.`);
   }
 
@@ -508,17 +518,33 @@ export async function rebuild({ readText, writeText, env, donateOn = () => donat
   const developers = listedDevelopers.map((d) => ({ ...d, codes: withInstall(d.codes, cardOwners.now) }));
   const developerCodes = developers.flatMap((d) => d.codes);
   for (const code of developerCodes) owners.delete(code);
-  manifest.card_codes = [...new Set([...owners.keys(), ...developerCodes])].sort();
+  // Who paid without a name has no card yet and may save one, under a name the
+  // doorman asks for (`unnamed_codes`). It gets what they paid for.
+  const numbers = new Map(founderRun.assigned.map((a) => [a.key, a.no]));
+  const unnamed = unnamedInstalls(records, {
+    now: cardOwners.now,
+    bands,
+    numberOf: (r) => numbers.get(founderKey(r, { purchase: true, owners: cardOwners })),
+  }).filter(({ codes }) => !codes.some((c) => owners.has(c) || developerCodes.includes(c)));
+  manifest.unnamed_codes = unnamed.flatMap((u) => u.codes).sort();
+  manifest.card_codes = [...new Set([...owners.keys(), ...developerCodes, ...manifest.unnamed_codes])].sort();
   manifest.developer_codes = [...developerCodes].sort();
   manifest.card_presets = CARD_PRESETS;
   // R-OSL.3: the band of each code's card, for the doorman's perk check and the
   // app's editor.
   manifest.card_ladder = {
     ...ladderByCode(owners, manifest.supporters),
+    ...Object.fromEntries(unnamed.filter((u) => u.band !== bands[0].id).flatMap((u) => u.codes.map((c) => [c, u.band]))),
     ...Object.fromEntries(developerCodes.map((c) => [c, "diamond"])),
   };
   // R-POZ.14: which codes hold a Founder number, before an edit renames a card.
-  manifest.founder_codes = [...new Set([...founderCodes(owners, manifest.supporters), ...developerCodes])].sort();
+  // `founder_numbers` says which number, so the app greets a Founder with their own.
+  const noOf = new Map(manifest.supporters.map((c) => [fold(c.name), c.founder_no]));
+  manifest.founder_numbers = Object.fromEntries(
+    [...founderCodes(owners, manifest.supporters).map((c) => [c, noOf.get(owners.get(c))]), ...unnamed.filter((u) => u.no).flatMap((u) => u.codes.map((c) => [c, u.no]))]
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+  manifest.founder_codes = [...new Set([...Object.keys(manifest.founder_numbers), ...developerCodes])].sort();
   // R-PQB.3: one edit per install, and under which hash the doorman keeps it.
   const { edits, alias } = editsByInstall(cardEdits.edits ?? {}, cardOwners.now);
   manifest.card_alias = alias;
