@@ -216,6 +216,7 @@ test("the manifest block matches the app's contract, and an empty checkout keeps
     "until",
     "plus_price_usd",
     "plus_checkout",
+    "pass_months",
   ]);
   assert.deepEqual(block, {
     cap: 500,
@@ -225,7 +226,11 @@ test("the manifest block matches the app's contract, and an empty checkout keeps
     until: "",
     plus_price_usd: 25,
     plus_checkout: "",
+    pass_months: 0,
   });
+  // R-PRT.3: how much of the Supporter Pass comes with a pack, 0 unless the file says so.
+  const months = (pass_months) => founderBlock({ pass_months }, []).pass_months;
+  assert.deepEqual([months(1), months("2"), months(-1), months(99), months("soon")], [1, 2, 0, 12, 0]);
   for (const k of ["cap", "sold"]) assert.ok(Number.isInteger(block[k]) && block[k] >= 0);
   for (const k of ["price_usd", "plus_price_usd"]) assert.equal(typeof block[k], "number");
   for (const k of ["checkout", "until", "plus_checkout"]) assert.equal(typeof block[k], "string");
