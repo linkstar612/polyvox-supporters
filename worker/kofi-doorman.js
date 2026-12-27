@@ -164,6 +164,11 @@ export default {
 // apart, so a paid tip used to wait that long for the wall. Stripe's webhook
 // rings here instead and the aggregator runs within a minute or two.
 //
+// Only the old "Polyvox VRC" account's webhook comes here. HGM LLC's goes to the
+// payment server (polyvox-vrc worker/usage-gateway), which rings through
+// index.js `SupportersBell`. Until 2026-12-27 nothing did, so the first Founder
+// pack sold on that account would have waited hours for its card.
+//
 // The Stripe destination is registered with THIN payloads, whose type reads
 // `v1.checkout.session.completed` and whose body is an event type and an
 // object id: nothing about the donor reaches this Worker. A snapshot payload
@@ -204,7 +209,20 @@ async function stripeDoorbell(request, env) {
   }
   if (!STRIPE_EVENTS.has(type)) return new Response("ok", { status: 200 });
 
-  const res = await fetch(`https://api.github.com/repos/${env.GH_REPO}/dispatches`, {
+  const res = await ringAggregator(env);
+  // Stripe retries a non-2xx for three days, and an extra aggregator run is
+  // harmless, so a failed dispatch is surfaced rather than swallowed.
+  if (!res.ok) {
+    return new Response(`dispatch failed: ${res.status}`, { status: 502 });
+  }
+  return new Response("ok", { status: 200 });
+}
+
+/** Starts an aggregator run, which reads Stripe itself: nothing about the
+ *  payment goes along. Also what index.js `SupportersBell` does for the
+ *  payment server. Answers GitHub's response. */
+export function ringAggregator(env) {
+  return fetch(`https://api.github.com/repos/${env.GH_REPO}/dispatches`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${env.GH_TOKEN}`,
@@ -214,12 +232,6 @@ async function stripeDoorbell(request, env) {
     },
     body: JSON.stringify({ event_type: "stripe-payment" }),
   });
-  // Stripe retries a non-2xx for three days, and an extra aggregator run is
-  // harmless, so a failed dispatch is surfaced rather than swallowed.
-  if (!res.ok) {
-    return new Response(`dispatch failed: ${res.status}`, { status: 502 });
-  }
-  return new Response("ok", { status: 200 });
 }
 
 /** Stripe's v1 signature: the header is `t=<unix>,v1=<hex>[,v1=<hex>…]`, each

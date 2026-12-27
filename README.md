@@ -27,6 +27,7 @@ the software-update channel.
 | `overrides.json` | A standing per-goal $ nudge (added every month on a monthly goal), the CNY rate, the Afdian goal, and the tester-wall approval and strike lists. |
 | `wall.mjs` | Splits the opted-in roster into what is approved and what is waiting. |
 | `wall-pending.json` | Opted-in testers waiting for the owner. Rebuilt every run; a queue, never a roster. |
+| `worker/index.js` | What wrangler deploys: `kofi-doorman.js`, and `SupportersBell`, which the payment server (polyvox-vrc `worker/usage-gateway`) rings when a Founder pack or a tip is paid on HGM LLC's Stripe account. |
 | `worker/kofi-doorman.js` | Cloudflare Worker that turns a Ko-fi webhook into a `repository_dispatch`. |
 | `worker/donate/donate.js` | Cloudflare Worker that mints a one-time Stripe Checkout Session for the amount the app asked for and redirects to it. The custom-amount rail; no cap below Stripe's own. |
 | `custom-amount.mjs` | Publishes the minter's URL on the manifest's Stripe link (`custom_url`, `custom_min_usd`) only while `worker/donate` answers `/health` with 200. |
@@ -410,6 +411,9 @@ in `card-edit.mjs`; `test/card-motion.test.mjs` pins it.
    checks the signature and dispatches `stripe-payment`, and the Action polls
    Stripe as usual. *Ping* on the destination page should show `200 OK`. Without
    it the cron still catches every payment, just hours later.
+   That destination is on the old "Polyvox VRC" account. HGM LLC's webhook goes
+   to the payment server, which rings `SupportersBell` (`worker/index.js`)
+   through a service binding once a Founder pack, Founder+ or a tip is paid.
 9. 3D Secure (on since 2026-10-12) means Radar → Rules → *Request 3DS if 3D
    Secure is supported for card* is enabled, which covers every Payment Link;
    `worker/donate` asks for it on custom amounts itself

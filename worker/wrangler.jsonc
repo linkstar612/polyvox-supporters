@@ -11,7 +11,8 @@
   // where workers.dev is not. workers.dev stays on for clients already in the field.
   "workers_dev": true,
   "routes": [{ "pattern": "doorman.getpolyvox.com", "custom_domain": true }],
-  "main": "kofi-doorman.js",
+  // The doorman (kofi-doorman.js) and the payment server's bell.
+  "main": "index.js",
   "compatibility_date": "2026-07-01",
 
   // A dispatch that fails returns 502 so Ko-fi retries. Without logs, that
