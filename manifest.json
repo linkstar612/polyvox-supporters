@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-27T18:38:58.932Z",
+  "updated_at": "2026-12-27T18:43:38.241Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -974,16 +974,16 @@
       "name": "polyvoxdev",
       "developer": true,
       "band": "diamond",
+      "tagline": "erm",
       "accent": "grape",
-      "background": "crow_and_plum",
+      "background": "hello_world",
       "avatar_url": "https://api.vrchat.cloud/api/1/image/file_84793a5a-06b3-4fb9-b92f-ca066d211b5c/1/256",
       "frame": "dev",
       "plate": "beacon",
       "emblem": "rabbit",
       "stamps": [
-        "founder",
-        "bubble_tea",
-        "gift"
+        "red_envelope",
+        "bubble_tea"
       ],
       "title": {
         "clauses": [
