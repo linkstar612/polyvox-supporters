@@ -105,6 +105,13 @@
       "month": "2026-11",
       "rail": "alipay",
       "kind": "gift"
+    },
+    {
+      "no": 16,
+      "key": "twinker",
+      "month": "2026-12",
+      "rail": "stripe",
+      "kind": "founder"
     }
   ]
 }

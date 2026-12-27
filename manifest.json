@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-27T20:27:19.855Z",
+  "updated_at": "2026-12-27T20:41:48.709Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -8,7 +8,7 @@
       "id": "living",
       "kind": "monthly",
       "target_usd": 500,
-      "current_usd": 0,
+      "current_usd": 10,
       "fund_url": "https://buy.stripe.com/14A7sM9Sa3Shf1O2yr1Nu00",
       "fund_monthly_url": "https://buy.stripe.com/aFa14o7K260pcTGb4X1Nu0e"
     }
@@ -256,6 +256,29 @@
       "founder_kind": "gift"
     },
     {
+      "name": "Twinker",
+      "tier": "supporter",
+      "since": "2026-12",
+      "link": "",
+      "permanent": false,
+      "platform": "stripe",
+      "rails": [
+        "stripe"
+      ],
+      "level": 1,
+      "place": 6,
+      "band": "silver",
+      "badges": [
+        "first_light",
+        "first_of_month"
+      ],
+      "months": {
+        "2026-12": "supporter"
+      },
+      "founder_no": 16,
+      "founder_kind": "founder"
+    },
+    {
       "name": "EMO艺术家",
       "tier": "supporter",
       "since": "2026-09",
@@ -266,7 +289,7 @@
         "wechat"
       ],
       "level": 1,
-      "place": 6,
+      "place": 7,
       "band": "bronze",
       "badges": [
         "prealpha",
@@ -289,7 +312,7 @@
         "alipay"
       ],
       "level": 1,
-      "place": 7,
+      "place": 8,
       "band": "bronze",
       "badges": [
         "first_light",
@@ -312,7 +335,7 @@
         "wechat"
       ],
       "level": 1,
-      "place": 8,
+      "place": 9,
       "band": "bronze",
       "badges": [
         "first_light"
@@ -334,7 +357,7 @@
         "stripe"
       ],
       "level": 1,
-      "place": 9,
+      "place": 10,
       "band": "bronze",
       "badges": [
         "prealpha",
@@ -357,7 +380,7 @@
         "stripe"
       ],
       "level": 1,
-      "place": 10,
+      "place": 11,
       "band": "bronze",
       "badges": [
         "prealpha",
@@ -380,7 +403,7 @@
         "kofi"
       ],
       "level": 1,
-      "place": 11,
+      "place": 12,
       "band": "bronze",
       "badges": [
         "first_light",
@@ -403,7 +426,7 @@
         "kofi"
       ],
       "level": 1,
-      "place": 12,
+      "place": 13,
       "band": "bronze",
       "badges": [
         "first_light",
@@ -426,7 +449,7 @@
         "stripe"
       ],
       "level": 1,
-      "place": 13,
+      "place": 14,
       "band": "bronze",
       "badges": [
         "first_light"
@@ -448,7 +471,7 @@
         "stripe"
       ],
       "level": 1,
-      "place": 14,
+      "place": 15,
       "band": "bronze",
       "badges": [
         "first_light"
@@ -470,7 +493,7 @@
         "kofi"
       ],
       "level": 1,
-      "place": 15,
+      "place": 16,
       "band": "bronze",
       "badges": [
         "first_light",
@@ -571,6 +594,10 @@
     "225685b2c976d787fe11310908ecb71d61bbe41ac5a38adb1d9b79391724925e": [
       "first_light"
     ],
+    "2b78472c64d7d130bb07b5d7f3988f9c36a35d90cb3e47e1800a342adf87707e": [
+      "first_light",
+      "first_of_month"
+    ],
     "19e35a2abc45112bff62c99504c751de9dc257434f74c3800416369850965ca0": [
       "prealpha",
       "first_light",
@@ -628,6 +655,10 @@
       "prealpha",
       "first_light"
     ],
+    "250c951daea7d97b0e76c5625a42fa7e340a1f0517d38e05713902875f71ded4": [
+      "first_light",
+      "first_of_month"
+    ],
     "a53edb4a8f00bef6e77b3b38357f7060a74e3be66549e4596964072594d45194": [
       "first_light",
       "first_of_month"
@@ -661,8 +692,10 @@
     "12c1a6b87426f3ed301f308e7f4cb99af4a21272a1de85f353edc15242cfda45",
     "19e35a2abc45112bff62c99504c751de9dc257434f74c3800416369850965ca0",
     "225685b2c976d787fe11310908ecb71d61bbe41ac5a38adb1d9b79391724925e",
+    "250c951daea7d97b0e76c5625a42fa7e340a1f0517d38e05713902875f71ded4",
     "26b1f5a672f7a567309afc2c87e397b9f22f37a82d684757fc7ab011e177d4e2",
     "2763ce54cf6965c9aa852df4ec9421cfa80606cd31f50577bfacaccc5321c77c",
+    "2b78472c64d7d130bb07b5d7f3988f9c36a35d90cb3e47e1800a342adf87707e",
     "31ce220eefb7e6e2c5c97057ddc624b94c334639d486e8be79fcf7a1ed534f46",
     "34b1893a583fc78d94f5c193500b4fbf799aa2313f0fc5b2d7964501b4189ed2",
     "4937d51b0059083b761979c414b7591c25c8856c960d5668e12a15c022b744d6",
@@ -941,7 +974,7 @@
   },
   "founders": {
     "cap": 500,
-    "sold": 15,
+    "sold": 16,
     "price_usd": 10,
     "checkout": "https://buy.stripe.com/cNieVe5zWgktaQ88XQ7EQ00",
     "until": "",
@@ -958,6 +991,8 @@
     "04085515e2141c394d5d892c311005c1096ce6692155d2283dfebf651fa2fdbc": "platinum",
     "12c1a6b87426f3ed301f308e7f4cb99af4a21272a1de85f353edc15242cfda45": "silver",
     "19e35a2abc45112bff62c99504c751de9dc257434f74c3800416369850965ca0": "silver",
+    "250c951daea7d97b0e76c5625a42fa7e340a1f0517d38e05713902875f71ded4": "silver",
+    "2b78472c64d7d130bb07b5d7f3988f9c36a35d90cb3e47e1800a342adf87707e": "silver",
     "820c2133ffe0582ab57faba6ea8dcb00ce12b30011cbdcdead3c75c266aaac2f": "gold",
     "8e1b2f49936bd4e8a457f5eb7631a54b9388fe613c13cc396059df61d58fb886": "silver",
     "90f586573c21611a7052109bb20d427c50addc61cf11506128be85cca3ae108a": "silver",
@@ -1021,8 +1056,10 @@
     "12c1a6b87426f3ed301f308e7f4cb99af4a21272a1de85f353edc15242cfda45",
     "19e35a2abc45112bff62c99504c751de9dc257434f74c3800416369850965ca0",
     "225685b2c976d787fe11310908ecb71d61bbe41ac5a38adb1d9b79391724925e",
+    "250c951daea7d97b0e76c5625a42fa7e340a1f0517d38e05713902875f71ded4",
     "26b1f5a672f7a567309afc2c87e397b9f22f37a82d684757fc7ab011e177d4e2",
     "2763ce54cf6965c9aa852df4ec9421cfa80606cd31f50577bfacaccc5321c77c",
+    "2b78472c64d7d130bb07b5d7f3988f9c36a35d90cb3e47e1800a342adf87707e",
     "31ce220eefb7e6e2c5c97057ddc624b94c334639d486e8be79fcf7a1ed534f46",
     "34b1893a583fc78d94f5c193500b4fbf799aa2313f0fc5b2d7964501b4189ed2",
     "4937d51b0059083b761979c414b7591c25c8856c960d5668e12a15c022b744d6",
@@ -1040,6 +1077,7 @@
     "e483c644e6d8427640ed5c5c459dd56585010c7e9f34e304722cdb4934495e24"
   ],
   "card_alias": {
+    "250c951daea7d97b0e76c5625a42fa7e340a1f0517d38e05713902875f71ded4": "2b78472c64d7d130bb07b5d7f3988f9c36a35d90cb3e47e1800a342adf87707e",
     "2763ce54cf6965c9aa852df4ec9421cfa80606cd31f50577bfacaccc5321c77c": "34b1893a583fc78d94f5c193500b4fbf799aa2313f0fc5b2d7964501b4189ed2",
     "4937d51b0059083b761979c414b7591c25c8856c960d5668e12a15c022b744d6": "34b1893a583fc78d94f5c193500b4fbf799aa2313f0fc5b2d7964501b4189ed2",
     "a53edb4a8f00bef6e77b3b38357f7060a74e3be66549e4596964072594d45194": "9849171f4aaa174785200f1f7526c17a6e2968faed5df69463989468be923e0d"
