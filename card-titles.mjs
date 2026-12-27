@@ -70,7 +70,8 @@ function findWord(cat, id) {
   return s ? { study: true, w: s } : null;
 }
 function wordOpen(any, p) {
-  if (any.study && p.trustPlay) return true;
+  // R-PRQ.4: using the language opens its words, which is play like any count.
+  if (any.study && (p.trustPlay || (any.w.unlock && isUnlocked(any.w.unlock, p)))) return true;
   if (!any.study && any.w.unlock.kind === "season" && p.trustPlay) return true;
   if (!any.study) {
     if (any.w.unlock.kind === "season") return (p.seasonWords ?? []).includes(any.w.id);
@@ -123,22 +124,24 @@ function fill(template, n, form) {
   }
   return out + rest;
 }
-function renderClause(cat, lf, clause, agree, notes) {
+function renderClause(cat, lf, clause, agree, reader, notes) {
   const pat = cat.patterns.find((p) => p.id === clause.pattern);
   if (!pat || clause.words.length !== pat.slots.length) return null;
   const person = agree && (lf.agree ?? []).includes(agree) ? agree : null;
   const defaultG = lf.default_g ?? "m";
-  const headId = clause.words[pat.head];
-  if (headId === void 0) return null;
-  const head = findWord(cat, headId);
-  if (!head) return null;
-  let headG;
-  if (head.study) {
-    headG = lf.foreign?.g ?? defaultG;
-  } else {
-    const v = lf.words[head.w.id];
-    if (v === void 0) return null;
-    headG = nounGender(v) ?? person ?? defaultG;
+  let headG = person ?? defaultG;
+  // A title that is worn as it is has no word, and goes by the person.
+  if (pat.slots.length > 0) {
+    const headId = clause.words[pat.head];
+    const head = headId === void 0 ? null : findWord(cat, headId);
+    if (!head) return null;
+    if (head.study) {
+      headG = lf.foreign?.g ?? defaultG;
+    } else {
+      const v = lf.words[head.w.id];
+      if (v === void 0) return null;
+      headG = nounGender(v) ?? person ?? defaultG;
+    }
   }
   const template = pick(lf.patterns[pat.id], [headG, "t", "m"]);
   if (template === null) return null;
@@ -154,7 +157,7 @@ function renderClause(cat, lf, clause, agree, notes) {
       local.push({
         text: any.w.text,
         reading: any.w.reading ?? null,
-        gloss: any.w.gloss?.[lf.locale] ?? any.w.gloss?.en ?? null
+        gloss: any.w.gloss?.[reader] ?? any.w.gloss?.en ?? null
       });
       if (kase === "gen") return (lf.foreign?.gen ?? "{x}").replaceAll("{x}", any.w.text);
       return any.w.text;
@@ -173,11 +176,11 @@ function capFirst(s) {
   if (cps.length === 0) return s;
   return cps[0].toUpperCase() + cps.slice(1).join("");
 }
-function renderIn(cat, lf, title) {
+function renderIn(cat, lf, title, reader) {
   const notes = [];
   const parts = [];
   for (const c of title.clauses) {
-    const r = renderClause(cat, lf, c, title.agree ?? null, notes);
+    const r = renderClause(cat, lf, c, title.agree ?? null, reader, notes);
     if (r === null) return null;
     parts.push(r);
   }
@@ -204,9 +207,16 @@ function renderIn(cat, lf, title) {
   if (lf.cap_first !== false) text = capFirst(text);
   return { text, locale: lf.locale, notes };
 }
+/** A title for a reader of `locale`. One that is worn in another language (R-PRQ.5) stands in that one, and what it
+ *  says in the reader's is the first note. */
 function renderTitle(cat, forms, title, locale) {
   const lf = forms[locale] ?? forms.en;
-  return renderIn(cat, lf, title) ?? renderIn(cat, forms.en, title);
+  const own = renderIn(cat, lf, title, lf.locale) ?? renderIn(cat, forms.en, title, lf.locale);
+  if (!own || !title.lang || title.lang === locale || !cat.locales.includes(title.lang) || !forms[title.lang]) return own;
+  const there = renderIn(cat, forms[title.lang], title, locale);
+  if (!there) return own;
+  if (there.text !== own.text) there.notes.unshift({ text: "", reading: null, gloss: own.text });
+  return there;
 }
 function checkTitle(cat, forms, title, p) {
   const n = title.clauses?.length ?? 0;
@@ -221,6 +231,11 @@ function checkTitle(cat, forms, title, p) {
     return "bad_title";
   }
   if (title.agree && !["m", "f", "n"].includes(title.agree)) return "bad_agree";
+  if (title.lang) {
+    if (!cat.locales.includes(title.lang)) return "bad_lang";
+    const l = (cat.title_langs ?? []).find((x) => x.id === title.lang);
+    if (!l || !isUnlocked(l.unlock, p)) return `locked:${title.lang}`;
+  }
   let count = 0;
   for (const c of title.clauses) {
     const pat = cat.patterns.find((x) => x.id === c.pattern);
@@ -245,7 +260,7 @@ function checkTitle(cat, forms, title, p) {
     }
   }
   for (const loc of cat.locales) {
-    const r = renderTitle(cat, forms, title, loc);
+    const r = renderTitle(cat, forms, { ...title, lang: null }, loc);
     if (!r) return "bad_title";
     if (Array.from(r.text).length > cat.limits.title_chars) return `too_long:${loc}`;
   }

@@ -94,29 +94,28 @@ test("play progress is the editor's to check; the card decides tier and founder"
   assert.equal(cardProgress({ tier: "patron", founder_no: 12 }).founder, true);
 });
 
-test("every title over the length limit in any language is refused", () => {
-  // Find a two-part chain that runs long somewhere, from the catalog itself.
-  const roles = CARD_CATALOG.words.filter((w) => w.class === "role").map((w) => w.id);
-  const quals = CARD_CATALOG.words.filter((w) => w.class === "quality").map((w) => w.id);
+// polyvox-vrc R-PRQ.1: the card makes room for whatever people put together, so nothing the catalog's words can say
+// is too long. The limit stays for what they cannot.
+test("people combine anything, and the length limit still refuses past itself", () => {
+  const long = {
+    ...title(["p.role_from_place", "w.lantern_bearer", "w.crossroads"], ["p.role_of_thing", "w.interpreter", "w.tide"]),
+    join: "j.but",
+  };
+  assert.deepEqual(checkEdit({ title: long }).edit.title, long);
   const all = { trustPlay: true, trustCard: true };
-  let long = null;
-  for (const q1 of quals) {
-    for (const r1 of roles) {
-      for (const q2 of quals) {
-        for (const r2 of roles) {
-          const t = { ...title(["p.quality_role", q1, r1], ["p.quality_role", q2, r2]), join: "j.and" };
-          const code = checkTitle(CARD_CATALOG, CARD_FORMS, t, all);
-          if (code?.startsWith("too_long:")) long = [t, code];
-          if (long) break;
-        }
-        if (long) break;
-      }
-      if (long) break;
-    }
-    if (long) break;
-  }
-  assert.ok(long, "some chain should run past the limit in some language");
-  assert.deepEqual(checkEdit({ title: long[0] }), { error: "title_refused", field: long[1] });
+  const small = { ...CARD_CATALOG, limits: { ...CARD_CATALOG.limits, title_chars: 12 } };
+  assert.match(checkTitle(small, CARD_FORMS, long, all), /^too_long:/);
+});
+
+test("a title with no words and one worn in another language keep their shape", () => {
+  assert.deepEqual(titleShape({ clauses: [{ pattern: "p.any", words: [] }] }), { clauses: [{ pattern: "p.any", words: [] }] });
+  const worn = { ...title(["p.quality_role", "w.curious", "w.listener"]), lang: "ja" };
+  assert.deepEqual(titleShape(worn), worn);
+  assert.equal(titleShape({ ...worn, lang: "tlh" }), null);
+  const r = renderTitle(CARD_CATALOG, CARD_FORMS, worn, "en");
+  assert.equal(r.locale, "ja");
+  assert.deepEqual(r.notes, [{ text: "", reading: null, gloss: "Curious Listener" }]);
+  assert.equal(renderTitle(CARD_CATALOG, CARD_FORMS, worn, "ja").notes.length, 0);
 });
 
 test("the aggregator keeps an earned look and drops what the card has not earned", () => {

@@ -337,7 +337,8 @@ export function titleShape(raw) {
   const out = { clauses: [] };
   for (const c of clauses) {
     if (!c || typeof c !== "object" || typeof c.pattern !== "string" || !CATALOG_ID.test(c.pattern)) return null;
-    if (!Array.isArray(c.words) || c.words.length < 1 || c.words.length > CARD_CATALOG.limits.words) return null;
+    // A title that is worn as it is has no words (polyvox-vrc R-PRQ.3).
+    if (!Array.isArray(c.words) || c.words.length > CARD_CATALOG.limits.words) return null;
     if (!c.words.every((w) => typeof w === "string" && CATALOG_ID.test(w))) return null;
     out.clauses.push({ pattern: c.pattern, words: [...c.words] });
   }
@@ -346,6 +347,11 @@ export function titleShape(raw) {
     if (v === undefined || v === null || v === "") continue;
     if (typeof v !== "string" || !CATALOG_ID.test(v)) return null;
     out[k] = v;
+  }
+  // The language it is worn in (polyvox-vrc R-PRQ.5), one the app is written in.
+  if (raw.lang !== undefined && raw.lang !== null && raw.lang !== "") {
+    if (!CARD_CATALOG.locales.includes(raw.lang)) return null;
+    out.lang = raw.lang;
   }
   return out;
 }
