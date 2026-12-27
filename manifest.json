@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-27T21:45:38.036Z",
+  "updated_at": "2026-12-27T21:48:30.747Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -979,7 +979,8 @@
     "checkout": "https://buy.stripe.com/cNieVe5zWgktaQ88XQ7EQ00",
     "until": "",
     "plus_price_usd": 25,
-    "plus_checkout": "https://usage.getpolyvox.com/buy/founder_plus"
+    "plus_checkout": "https://usage.getpolyvox.com/buy/founder_plus",
+    "pass_months": 1
   },
   "developer_codes": [
     "2763ce54cf6965c9aa852df4ec9421cfa80606cd31f50577bfacaccc5321c77c",
