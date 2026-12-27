@@ -62,6 +62,7 @@ test("a new list is there within seconds, and GitHub is asked only about what is
 test("an app that has the list gets no body", async () => {
   const w = world();
   assert.deepEqual(await get(w, { headers: { "if-none-match": '"one"' } }), { status: 304, text: "", etag: '"one"' });
+  assert.equal((await get(w, { headers: { "if-none-match": 'W/"one"' } })).status, 304, "as Cloudflare names it on a compressed answer");
   assert.equal((await get(w, { headers: { "if-none-match": '"older"' } })).status, 200);
 });
 
