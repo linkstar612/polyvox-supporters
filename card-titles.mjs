@@ -16,8 +16,10 @@
 // own check for those (`trustPlay`). That is cosmetic only: every word is
 // still one this catalog wrote. Binding a play ledger makes it strict.
 
-/// Unlock kinds that only the player's machine can see today.
-export const PLAY_KINDS = new Set(["level", "total", "season_total", "langs", "quest", "season"]);
+/// Unlock kinds that only the player's machine can see today. `lend` is the
+/// hours a PC worked for others (R-PRB.5), which the lending server tells
+/// that PC and not this one.
+export const PLAY_KINDS = new Set(["level", "total", "season_total", "langs", "quest", "season", "lend"]);
 /// Unlock kinds that need the card: its step, its trophies, a pass that runs
 /// now (R-POZ.14), a theme from the Store (R-PQT.5), and `pack`, the developers'
 /// own words, which nobody else wears.
@@ -59,6 +61,8 @@ function isUnlocked(u, p) {
     }
     case "quest":
       return (p.quests ?? []).includes(u.id);
+    case "lend":
+      return (p.lentHours ?? 0) >= u.at;
     default:
       return false;
   }
@@ -274,26 +278,43 @@ function fnv64(s) {
   }
   return h.toString(16).padStart(16, "0");
 }
-function allRenders(cat, forms, locale) {
-  let out = "";
-  for (const pat of cat.patterns) {
-    for (const a of wordsForSlot(cat, pat.slots[0])) {
-      for (const b of wordsForSlot(cat, pat.slots[1])) {
-        for (const agree of [null, "m", "f"]) {
-          const t = { clauses: [{ pattern: pat.id, words: [a.w.id, b.w.id] }], agree };
-          const r = renderTitle(cat, forms, t, locale);
-          out += `${r?.locale ?? "-"}	${r?.text ?? "-"}
-`;
-        }
-      }
-    }
+/** The word lists the golden hashes go over: each word of each place three times, beside three others of the other
+ *  places. A word's form comes from its pattern, its case and the head's gender and from nothing else, so that is
+ *  every form there is. */
+function combos(cat, pat) {
+  const lists = pat.slots.map((slot) => wordsForSlot(cat, slot).map((w) => w.w.id));
+  if (lists.length === 0) return [[]];
+  const out = [];
+  for (let shift = 0; shift < (lists.length === 1 ? 1 : 3); shift++) {
+    lists.forEach((own, i) => own.forEach((word, k) => {
+      out.push(lists.map((l, j) => (i === j ? word : l[(k + shift * 7) % l.length])));
+    }));
   }
   return out;
+}
+/** Every pattern with `combos`, for agreement none, m and f, then every joining word, then the first title worn in
+ *  every language: what the app's golden hashes are made from. */
+function allRenders(cat, forms, locale) {
+  const out = [];
+  const say = (t) => {
+    const r = renderTitle(cat, forms, t, locale);
+    out.push(r ? [r.locale, r.text, ...r.notes.filter((n) => !n.text).map((n) => n.gloss ?? "")].join("\t") : "-\t-");
+  };
+  for (const pat of cat.patterns) {
+    for (const words of combos(cat, pat)) {
+      for (const agree of [null, "m", "f"]) say({ clauses: [{ pattern: pat.id, words }], agree });
+    }
+  }
+  const first = cat.default_title.clauses[0];
+  for (const j of cat.joins) say({ clauses: [first, first], join: j.id });
+  for (const l of cat.title_langs ?? []) say({ ...cat.default_title, lang: l.id });
+  return out.map((line) => `${line}\n`).join("");
 }
 export {
   allRenders,
   bandRank,
   checkTitle,
+  combos,
   findWord,
   fnv64,
   isUnlocked,

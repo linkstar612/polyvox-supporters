@@ -37,7 +37,7 @@ test("every color, picture, frame, bubble, sticker, icon and title of the catalo
     }
   }
   for (const { id } of CARD_CATALOG.stamps) assert.deepEqual(checkEdit({ stamps: [id] }), { edit: { stamps: [id] } }, id);
-  for (const { id, clauses } of CARD_CATALOG.titles) assert.equal(checkEdit({ title: { clauses } }).error, undefined, id);
+  for (const { id, clauses, join } of CARD_CATALOG.titles) assert.equal(checkEdit({ title: join ? { clauses, join } : { clauses } }).error, undefined, id);
   assert.ok(n > 170, String(n));
   assert.deepEqual(checkEdit({ background: "red_fujisan" }), { error: "invalid_field", field: "background" });
   assert.deepEqual(checkEdit({ accent: "constructor" }), { error: "invalid_field", field: "accent" });
