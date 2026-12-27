@@ -1,5 +1,5 @@
 {
-  "_comment": "Every Founder number ever given (R-OXB.3), append-only. aggregate.mjs reads it, adds the next numbers for new Founders and writes it back; a run never renumbers or removes anybody. `key` is the case-folded wall name, or anon:<digest> for a Founder pack bought with no name. `kind` is gift (gave before launch), founder or founder_plus. Editing an entry by hand is how the owner corrects one (a refund, a merge).",
+  "_comment": "Every Founder number ever given (R-OXB.3), append-only. aggregate.mjs reads it, adds the next numbers for new Founders and writes it back; a run never renumbers or removes anybody. `key` is the case-folded wall name, or anon:<digest> for a Founder pack bought with no name, until its buyer types one on their card. `kind` is gift (gave before launch), founder or founder_plus. Editing an entry by hand is how the owner corrects one (a refund, a merge).",
   "assigned": [
     {
       "no": 1,
