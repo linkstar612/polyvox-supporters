@@ -210,12 +210,12 @@ test("an accepted edit lands keyed by the code hash, with nothing of the license
 test("one code gets one edit per interval; clearing is an edit too", async () => {
   const license = await licenseText();
   const key = await codeHash(await donationCode(license));
-  const at = new Date(NOW - 60_000).toISOString();
+  const at = new Date(NOW - 5_000).toISOString();
   const github = fakeGitHub({ cardCodes: [key], edits: { [key]: { name: "Mei", at } } });
   const early = await post({ license, clear: true }, { github });
   assert.equal(early.status, 429);
   assert.equal(early.body.error, "rate_limited");
-  assert.equal(early.body.retry_after, CARD_EDIT_INTERVAL_S - 60);
+  assert.equal(early.body.retry_after, CARD_EDIT_INTERVAL_S - 5);
 
   const later = await post({ license, clear: true }, { github, now: NOW + CARD_EDIT_INTERVAL_S * 1000 });
   assert.equal(later.status, 200);

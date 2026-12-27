@@ -37,16 +37,24 @@
 //
 // `/report` is the fourth (R-OSL.3): a report of a wall card, which hides it
 // until the owner looks. No new secret either; see report-route.js.
+//
+// `GET /wall` gives out the supporters list as it is now (R-PQB.5), on the custom
+// domain only: `workers.dev` has no cache, so there every request would cost one
+// of the token's; see wall-route.js.
 
 import { handleCard } from "./card-route.js";
 import { handleReport } from "./report-route.js";
+import { handleWall } from "./wall-route.js";
 
 export default {
   async fetch(request, env) {
+    const { hostname, pathname: path } = new URL(request.url);
+    if (request.method === "GET" && path === "/wall" && !hostname.endsWith(".workers.dev")) {
+      return handleWall(request, env);
+    }
     if (request.method !== "POST") {
       return new Response("ko-fi doorman", { status: 405 });
     }
-    const path = new URL(request.url).pathname;
     if (path === "/stripe") {
       return stripeDoorbell(request, env);
     }
