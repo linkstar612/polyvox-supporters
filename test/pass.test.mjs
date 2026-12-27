@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { CARD_EDIT_INTERVAL_S } from "../card-edit.mjs";
 import { applyCardEdits, passCards } from "../cards.mjs";
-import { livePass, machineCodeOf, readPass } from "../pass.mjs";
+import { livePass, machineCodeOf, readPass, readThemes } from "../pass.mjs";
 import { canonicalBodyOfSigned, codeHash, donationCode, handleCard } from "../worker/card-route.js";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
@@ -135,6 +135,50 @@ test("a pass opens nothing when it ended, is another machine's, is forged or has
   }
   const lastDay = await passText({ until: "2026-12-23" });
   assert.equal((await post(wallRepo(), { ...LOOK, pass: lastDay })).status, 200, "its last day still counts");
+});
+
+const MOTH = "pack-papillon-de-nuit";
+/** A theme's license, as the payment server signs one (pack-license.js `packLicenseBody`). */
+const themeText = (over = {}, key) => passText({ order: "pi_test", items: [MOTH], subscription: undefined, until: undefined, level: undefined, ...over }, key);
+
+test("a theme's license opens its card parts, and the card keeps the theme's id and nothing else", async () => {
+  const look = { name: "Mina", background: "queen_of_the_night", frame: "moth_wing" };
+  const mine = { manifest: { card_codes: [APP.key] } };
+  const repo = wallRepo(mine);
+  const saved = await post(repo, { ...look, themes: [await themeText()] });
+  assert.deepEqual([saved.status, saved.body.by_pass], [200, undefined]);
+  assert.deepEqual(repo.stored().themes, [MOTH]);
+  assert.ok(!JSON.stringify(repo.stored()).includes("PVP1."), "the license is dropped with the request");
+  // A pass beside it opens nothing the theme had not opened, and its end leaves the theme's id.
+  const pass = await passText({ level: 1 });
+  const both = await post(wallRepo(mine), { ...look, pass, themes: [await themeText()] });
+  assert.deepEqual([both.status, both.body.by_pass, both.body.edit.themes], [200, [], [MOTH]]);
+  assert.deepEqual((await post(repo, { renew: true }, LATER)).body.edit.themes, [MOTH]);
+  // Nothing of it is kept for a card that wears none of its parts, and a theme alone is no place on the wall.
+  const plain = await post(wallRepo(mine), { name: "Mina", background: "red_fuji", themes: [await themeText()] });
+  assert.deepEqual([plain.status, plain.body.edit.themes], [200, undefined]);
+  assert.deepEqual((await post(wallRepo(), { ...look, themes: [await themeText()] })).body, { error: "no_card" });
+});
+
+test("a theme's license counts for the machine it was bought on, and a bundle for what is in it", async () => {
+  const read = (...texts) => readThemes(texts, { hwidHash: HWID, keys: [passKey.raw] });
+  assert.deepEqual(await read(await themeText()), [MOTH]);
+  assert.deepEqual(await read(await themeText({ items: ["pack-phosphor", "bundle-everything"] }), await themeText()), [MOTH]);
+  for (const [why, text] of [
+    ["another machine", await themeText({ machine: "FFFF-4567-89AB" })],
+    ["another key", await themeText({}, strangerKey)],
+    ["a device that only borrows it", await themeText({ v: 2, lease: "2027-01-20" })],
+    ["another theme", await themeText({ items: ["pack-phosphor"] })],
+    ["another bundle", await themeText({ items: ["bundle-retro-desktop", "constructor"] })],
+    ["not a list of items", await themeText({ items: MOTH })],
+    ["a pass", await passText()],
+    ["not a license", "PVP1.e30.e30"],
+    ["not text", 7],
+  ]) {
+    assert.deepEqual(await read(text), [], why);
+  }
+  for (const texts of [undefined, null, "PVP1.", {}, [], Array(9).fill("x")]) assert.deepEqual(await readThemes(texts, { hwidHash: HWID, keys: [passKey.raw] }), []);
+  assert.deepEqual(await read(...Array(8).fill("x"), await themeText()), [], "eight at most, so a request cannot ask for endless checks");
 });
 
 test("a card with no gift behind it needs a name nobody on the wall wears", async () => {

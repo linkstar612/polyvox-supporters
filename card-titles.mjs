@@ -19,8 +19,9 @@
 /// Unlock kinds that only the player's machine can see today.
 export const PLAY_KINDS = new Set(["level", "total", "season_total", "langs", "quest", "season"]);
 /// Unlock kinds that need the card: its step, its trophies, a pass that runs
-/// now (R-POZ.14), and `pack`, the developers' own words, which nobody else wears.
-export const CARD_KINDS = new Set(["tier", "badge", "pass", "pack"]);
+/// now (R-POZ.14), a theme from the Store (R-PQT.5), and `pack`, the developers'
+/// own words, which nobody else wears.
+export const CARD_KINDS = new Set(["tier", "badge", "pass", "theme", "pack"]);
 
 function bandRank(band) {
   const b = band.trim().toUpperCase().slice(0, 2);
@@ -45,6 +46,8 @@ function isUnlocked(u, p) {
       return (TIER_RANK[p.tier ?? ""] ?? 0) >= Math.max(1, TIER_RANK[u.tier] ?? 0);
     case "pass":
       return Boolean(p.pass);
+    case "theme":
+      return Boolean(p.pass) || (p.themes ?? []).includes(u.theme);
     case "total":
       return (p.totals?.[u.key] ?? 0) >= u.at;
     // R-POZ.13: counted only while the season ran.

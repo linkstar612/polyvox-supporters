@@ -30,7 +30,7 @@ import { CARD_CATALOG } from "./card-catalog.mjs";
 import { DOORMAN_PROGRESS, cardProgress, checkEdit, lookRefused, lookShape, perksBeyond, socialUrl } from "./card-edit.mjs";
 import { installs } from "./installs.mjs";
 import { LADDER } from "./ladder.mjs";
-import { livePass } from "./pass.mjs";
+import { cardThemes, livePass } from "./pass.mjs";
 
 /// Every trophy the wall can show. `color` is the trophy's own, not the card's.
 /// Ids are permanent: unlock rows and installed apps key on them, so a trophy
@@ -524,7 +524,8 @@ const LOOK_FIELDS = ["motif", "frame", "plate", "emblem", "stamps", "title", "st
 ///
 /// R-PIY.8: an edit saved with a Supporter Pass that is still live on `today`
 /// (`YYYY-MM-DD`, UTC) wears what the pass's level opens. The card's own band
-/// is untouched, so the look goes on the run after the pass ends.
+/// is untouched, so the look goes on the run after the pass ends. A part that
+/// comes with a Store theme stays, once the doorman saw its license (R-PQT.5).
 export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts = [], today = "" } = {}) {
   const struck = new Set((reverts ?? []).map((r) => fold(r)));
   const byOwner = new Map();
@@ -532,13 +533,13 @@ export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts 
   for (const [hash, raw] of oldestFirst) {
     const owner = owners.get(hash);
     if (!owner || struck.has(fold(hash))) continue;
-    byOwner.set(owner, { ...storedEdit(raw), pass: livePass(raw?.pass, today) });
+    byOwner.set(owner, { ...storedEdit(raw), pass: livePass(raw?.pass, today), themes: cardThemes(raw?.themes) });
   }
   if (!byOwner.size) return cards ?? [];
   const taken = new Set((cards ?? []).map((c) => fold(c?.name)));
   return (cards ?? []).map((c) => {
     const key = fold(c?.name);
-    const { edit, look, pass } = byOwner.get(key) ?? {};
+    const { edit, look, pass, themes } = byOwner.get(key) ?? {};
     if (!edit || struck.has(key) || (edit.name && struck.has(fold(edit.name)))) return c;
     const out = { ...c };
     if (edit.name && (fold(edit.name) === key || !taken.has(fold(edit.name)))) {
@@ -546,7 +547,7 @@ export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts 
       taken.add(fold(edit.name));
     }
     const opens = pass ? { ...c, band: higherBand(c?.band, pass) } : c;
-    wear(out, { edit, look }, { progress: cardProgress(opens, { pass }), band: opens?.band });
+    wear(out, { edit, look }, { progress: cardProgress(opens, { pass, themes }), band: opens?.band });
     return out;
   });
 }

@@ -3,14 +3,15 @@
 // What this pins: every part the app offers is taken; a part that comes with a
 // Supporter Pass needs one that runs today, whatever the card's own band; what a
 // season's goal opens is the player's machine's word; one shut sticker comes off
-// by itself; the developers' own title opens for nobody else; and the app hears
-// which codes hold a Founder number without hearing whose they are.
+// by itself; the developers' own title opens for nobody else; the app hears
+// which codes hold a Founder number without hearing whose they are; and a part
+// that comes with a Store theme opens with that theme or with a pass (R-PQT.5).
 
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
 import { CARD_CATALOG, CARD_FORMS } from "../card-catalog.mjs";
-import { CARD_ACCENTS, CARD_PRESETS, cardProgress, checkEdit, lookRefused, openedByPass } from "../card-edit.mjs";
+import { CARD_ACCENTS, CARD_PRESETS, cardProgress, checkEdit, lookRefused, openedByPass, themesWorn } from "../card-edit.mjs";
 import { isUnlocked } from "../card-titles.mjs";
 import { applyCardEdits, founderCodes } from "../cards.mjs";
 
@@ -83,6 +84,38 @@ test("the wall wears a pass's parts while it runs and drops them by themselves a
   assert.ok(live.title);
   const ended = onWall(edit, {}, { level: "silver", until: "2026-12-20", since: "2026-11" });
   assert.deepEqual([ended.accent, ended.background, ended.frame, ended.stamps, ended.title], ["coral", "red_fuji", undefined, ["fire"], undefined]);
+});
+
+const MOTH = "pack-papillon-de-nuit";
+const mothEdit = () => {
+  const words = kindOf("words", "theme");
+  const title = CARD_CATALOG.titles.find((t) => t.clauses.flatMap((c) => c.words).some((w) => words.includes(w)));
+  return checkEdit({ background: kindOf("pictures", "theme")[0], frame: kindOf("frames", "theme")[0], stamps: ["fire", kindOf("stamps", "theme")[0]], title: { clauses: title.clauses } }).edit;
+};
+
+test("a part of a theme opens with the theme or a pass, and a band alone does not open it", () => {
+  const edit = mothEdit();
+  assert.deepEqual(themesWorn(edit), [MOTH]);
+  assert.deepEqual([themesWorn({ background: "red_fuji", stamps: ["fire"] }), themesWorn()], [[], []]);
+  for (const look of [{ background: edit.background }, { frame: edit.frame }, { stamps: [edit.stamps[1]] }, { title: edit.title }]) {
+    assert.match(lookRefused(look, cardProgress({ band: "diamond" })), /^locked:/, JSON.stringify(look));
+    assert.equal(lookRefused(look, cardProgress({ band: "bronze" }, { themes: [MOTH] })), null, JSON.stringify(look));
+    assert.equal(lookRefused(look, cardProgress({ band: "bronze" }, { pass: true })), null, JSON.stringify(look));
+  }
+  // What the theme opened stays when a pass ends, so the answer does not name it.
+  assert.deepEqual(openedByPass(edit, "bronze", "silver"), ["background", "frame", "stamps", "title"]);
+  assert.deepEqual(openedByPass(edit, "bronze", "silver", [MOTH]), []);
+});
+
+test("the wall wears a theme's parts with no last day, and only for a theme the doorman saw", () => {
+  const edit = mothEdit();
+  const card = onWall({ ...edit, themes: [MOTH] });
+  assert.deepEqual([card.background, card.frame, card.stamps, card.title], [edit.background, edit.frame, edit.stamps, edit.title]);
+  assert.ok(!JSON.stringify(card).includes(MOTH), "the wall does not say what somebody bought");
+  for (const themes of [undefined, [], ["pack-phosphor"], MOTH, [7]]) {
+    const bare = onWall({ ...edit, themes });
+    assert.deepEqual([bare.background, bare.frame, bare.stamps, bare.title], [undefined, undefined, ["fire"], undefined], String(themes));
+  }
 });
 
 test("nobody else wears the developers' own title", () => {

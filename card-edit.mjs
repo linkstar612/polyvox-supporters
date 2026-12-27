@@ -30,6 +30,9 @@
 // sixteen backdrops, an accent any of its colors, and a part can also open with
 // a season's goal (the player's machine counts it) or with a Supporter Pass that
 // runs now (`cardProgress`).
+//
+// R-PQT.5: a part can also come with a theme from the Store. `themesWorn` says
+// which themes a look needs, and an edit keeps the ids of those that were proven.
 
 import { CARD_CATALOG, CARD_FORMS, CARD_MOTION } from "./card-catalog.mjs";
 import { checkLook, itemOpen } from "./card-titles.mjs";
@@ -193,8 +196,9 @@ export const DOORMAN_PROGRESS = Object.freeze({ trustPlay: true, trustCard: true
 /// the kind founders.mjs `applyFounderNumbers` put on the card; the app knows
 /// it from its own license (polyvox-vrc D1433). `pass` says a Supporter Pass of
 /// any level runs on the card today (pass.mjs `livePass`), which opens the parts
-/// that come with one (R-POZ.14).
-export function cardProgress(card, { pass = false } = {}) {
+/// that come with one (R-POZ.14). `themes` are the Store themes the owner proved
+/// (R-PQT.5).
+export function cardProgress(card, { pass = false, themes = [] } = {}) {
   const badges = Array.isArray(card?.badges) ? card.badges.map(String) : [];
   const step = LADDER.includes(card?.band)
     ? ladderReaches(card.band, "gold")
@@ -207,8 +211,25 @@ export function cardProgress(card, { pass = false } = {}) {
     founder: Boolean(card?.founder_no) || badges.includes("founder"),
     founderPlus: card?.founder_kind === "founder_plus",
     pass: Boolean(pass),
+    themes,
     badges,
   };
+}
+
+/** R-PQT.5: the Store themes that what an edit wears comes with. */
+export function themesWorn(edit = {}) {
+  const words = (edit.title?.clauses ?? []).flatMap((c) => c.words);
+  const parts = [
+    [CARD_CATALOG.colors, [edit.accent]],
+    [[...CARD_CATALOG.pictures, ...CARD_CATALOG.backdrops], [edit.background]],
+    [CARD_CATALOG.motifs, [edit.motif]],
+    [CARD_CATALOG.frames, [edit.frame]],
+    [CARD_CATALOG.plates, [edit.plate]],
+    [CARD_CATALOG.emblems, [edit.emblem]],
+    [CARD_CATALOG.stamps, edit.stamps ?? []],
+    [CARD_CATALOG.words, words],
+  ].flatMap(([list, ids]) => list.filter((part) => ids.includes(part.id)));
+  return [...new Set(parts.filter((part) => part.unlock.kind === "theme").map((part) => part.unlock.theme))].sort();
 }
 
 const ACCENT_IDS = new Set(CARD_CATALOG.colors.map((c) => c.id));
@@ -515,10 +536,11 @@ export function checkEdit(body = {}, { progress = DOORMAN_PROGRESS } = {}) {
  *  itself (its editor, the Polyvox world) loses them when the pass ends, as the
  *  wall does. A Founder or trophy unlock is shut under both and is not listed:
  *  no pass opens it. A sticker is looked at by itself, since a Founder's own
- *  may stand beside the pass's. */
-export function openedByPass(edit, band, pass) {
-  const own = cardProgress({ band });
-  const held = cardProgress({ band: pass }, { pass: true });
+ *  may stand beside the pass's. What comes with one of the owner's `themes`
+ *  stays theirs without a pass (R-PQT.5). */
+export function openedByPass(edit, band, pass, themes = []) {
+  const own = cardProgress({ band }, { themes });
+  const held = cardProgress({ band: pass }, { pass: true, themes });
   const opens = (look) => lookRefused(look, own) && !lookRefused(look, held);
   const look = ["accent", "background", "motif", "frame", "plate", "emblem", "stamps", "title", "turn", "hover"]
     .filter((f) => edit?.[f] !== undefined)

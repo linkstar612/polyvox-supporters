@@ -24,9 +24,9 @@
 // `card_edit_reverts`. The Worker never writes overrides.json, so it can never
 // race a hand edit there.
 
-import { CARD_EDIT_INTERVAL_S, checkEdit, openedByPass, perksBeyond } from "../card-edit.mjs";
+import { CARD_EDIT_INTERVAL_S, checkEdit, openedByPass, perksBeyond, themesWorn } from "../card-edit.mjs";
 import { ladderReaches } from "../ladder.mjs";
-import { PASS_KEYS_HEX, readPass } from "../pass.mjs";
+import { PASS_KEYS_HEX, readPass, readThemes } from "../pass.mjs";
 
 /// The two Ed25519 public keys every shipped build verifies against
 /// (crates/polyvox-license/src/lib.rs, PUBLIC_KEY_HEX then MINT_PUBLIC_KEY_HEX).
@@ -243,7 +243,12 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
   const install = await installHash(signed.device_key);
   // A pass that is forged, ended or another machine's reads as no pass: the
   // edit then opens what the card's gifts open.
-  const pass = await readPass(body.pass, { hwidHash: signed.hwid_hash, now, keys: passKeys ?? PASS_KEYS_HEX.map(hexBytes) });
+  const store = { hwidHash: signed.hwid_hash, keys: passKeys ?? PASS_KEYS_HEX.map(hexBytes) };
+  const pass = await readPass(body.pass, { ...store, now });
+  // R-PQT.5: the themes behind the parts this card wears. What else was bought
+  // is nobody's business, so no other theme is kept.
+  const worn = themesWorn(checked.edit);
+  const themes = worn.length ? (await readThemes(body.themes, store)).filter((id) => worn.includes(id)) : [];
 
   // Nothing above touched GitHub, so a prober spends none of the token.
   if (!env.GH_TOKEN || !env.GH_REPO) return json({ error: "not_configured" }, 503);
@@ -275,7 +280,7 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
   if (beyond) return json({ error: "tier_required", field: beyond.field, need: beyond.need }, 403);
   // Some parts come with a pass of any level (R-POZ.14), so a pass counts here
   // even where the card's own band is the higher one.
-  const opened = pass ? openedByPass(checked.edit, band, ladder) : [];
+  const opened = pass ? openedByPass(checked.edit, band, ladder, themes) : [];
   const byPass = ladder === band && !opened.length ? {} : { by_pass: opened };
 
   // Read, change, write with the blob sha; a 409 or 422 means somebody else
@@ -316,7 +321,7 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
     } else {
       // An ended pass stays, so a card that only a pass opened stays too.
       const kept = held ?? stored?.pass;
-      edits[key] = { ...checked.edit, at, ...(kept ? { pass: kept } : {}) };
+      edits[key] = { ...checked.edit, at, ...(themes.length ? { themes } : {}), ...(kept ? { pass: kept } : {}) };
     }
     const sorted = Object.fromEntries(Object.entries(edits).sort(([a], [b]) => a.localeCompare(b)));
     const content = `${JSON.stringify({ _comment: EDITS_COMMENT, edits: sorted }, null, 2)}\n`;
