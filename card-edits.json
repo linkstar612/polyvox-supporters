@@ -20,21 +20,29 @@
           {
             "pattern": "p.quality_role",
             "words": [
-              "w.legendary",
-              "w.storyteller"
+              "w.talkative",
+              "w.mentor"
+            ]
+          },
+          {
+            "pattern": "p.role_from_place",
+            "words": [
+              "w.moon_moth",
+              "w.night_market"
             ]
           }
-        ]
+        ],
+        "join": "j.but"
       },
       "stats": {
-        "heard_h": 257,
-        "spoken_h": 165,
-        "streak": 49
+        "heard_h": 259,
+        "spoken_h": 166,
+        "streak": 50
       },
       "turn": "board",
       "hover": "stamp",
       "study": "13jfgpfhze",
-      "at": "2026-12-27T04:51:22.048Z"
+      "at": "2026-12-27T18:38:38.992Z"
     }
   }
 }
