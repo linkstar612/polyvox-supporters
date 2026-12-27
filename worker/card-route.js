@@ -145,6 +145,27 @@ export const codeHash = async (code) => hex(await sha256(new TextEncoder().encod
 export const installHash = async (deviceKey) =>
   typeof deviceKey === "string" && deviceKey ? codeHash(`polyvox-card-install-v1\n${deviceKey}`) : null;
 
+// --- Another device's card -----------------------------------------------------
+
+/** R-PQB.4: which install says that this card may be filed under it, or null.
+ *
+ *  A person saves their card on any of their devices, and the wall knows only
+ *  the install they paid from. That install signs, with its own device key,
+ *  `v1.<public half>.<last second it holds>.<signature>` (license.rs,
+ *  `card_word`), and the person's other devices get it through their sealed
+ *  Sync. It names no license and no person, and it opens this route only. */
+export async function installThatSaidSo(word, now) {
+  const [, key, until, sig] = /^v1\.([A-Za-z0-9+/]{43}=)\.(\d{10})\.([A-Za-z0-9+/]{86}==)$/.exec(typeof word === "string" ? word : "") ?? [];
+  if (!key || Number(until) * 1000 <= now) return null;
+  try {
+    const signer = await crypto.subtle.importKey("raw", b64Bytes(key), { name: "Ed25519" }, false, ["verify"]);
+    const said = new TextEncoder().encode(`polyvox-card-word-v1\n${key}\n${until}`);
+    return (await crypto.subtle.verify({ name: "Ed25519" }, signer, b64Bytes(sig), said)) ? installHash(key) : null;
+  } catch {
+    return null;
+  }
+}
+
 // --- GitHub ------------------------------------------------------------------
 
 export function gh(env, path, init = {}) {
@@ -199,7 +220,11 @@ const wears = (edit) => Object.keys(edit ?? {}).some((k) => k !== "at");
  *  (pass.mjs). It opens its level's looks on this card, and a card for a
  *  holder who has given nothing. `renew: true` changes the stored pass and
  *  nothing else: the app sends it, with the best pass it still holds, when one
- *  renews or was refunded. */
+ *  renews or was refunded.
+ *
+ *  R-PQB.4: `for` is the word of another install of the same person
+ *  (`installThatSaidSo`). The card is then filed under that one, and the license
+ *  and the pass stay the sender's own. */
 export async function handleCard(request, env, { now = Date.now(), keys, passKeys } = {}) {
   const text = await request.text();
   if (text.length > MAX_BODY_BYTES) return json({ error: "too_large" }, 413);
@@ -241,6 +266,8 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
   }
   const code = await codeHash(await donationCode(fileText));
   const install = await installHash(signed.device_key);
+  const other = body.for === undefined ? null : await installThatSaidSo(body.for, now);
+  if (body.for !== undefined && !other) return json({ error: "no_card" }, 403);
   // A pass that is forged, ended or another machine's reads as no pass: the
   // edit then opens what the card's gifts open.
   const store = { hwidHash: signed.hwid_hash, keys: passKeys ?? PASS_KEYS_HEX.map(hexBytes) };
@@ -258,11 +285,12 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
   // R-PQB.3: a renewed license is another code of the same install, whose card
   // is kept under one of them (installs.mjs `editsByInstall`).
   const alias = manifest.data?.card_alias ?? {};
-  const key = alias[code] ?? alias[install] ?? code;
+  const key = other ? (alias[other] ?? other) : (alias[code] ?? alias[install] ?? code);
   // A card is owned through a gift, or kept from a pass (`manifest.pass_codes`).
   const given = (manifest.data?.card_codes ?? []).includes(key);
   const owns = given || (manifest.data?.pass_codes ?? []).includes(key);
-  if (!owns && !pass && !clear && !renew) return json({ error: "no_card" }, 403);
+  // A pass gives its holder a card of their own, never one under another install.
+  if (!owns && (other || (!pass && !clear && !renew))) return json({ error: "no_card" }, 403);
 
   // R-PKT.3: only a developer's install may pick the band its card wears. A
   // supporter's band is what they gave, so an edit that names one is refused.

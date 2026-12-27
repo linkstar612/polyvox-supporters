@@ -31,8 +31,12 @@ permissions:
 # and check out main, while the run ahead of it is still finishing its push.
 # Measured that happening with three seconds to spare, so the push step below
 # is what actually guarantees no donation is lost.
+#
+# `queue: max` (polyvox-vrc R-PQB.5): by default a new run takes the place of the
+# one that waits, so a card saved at the wrong second dropped the donation before it.
 concurrency:
   group: aggregate
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -40,9 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
+      # The runner's own Node, 20 or newer: installing one took 7 of the 27 seconds
+      # between a saved card and the wall (polyvox-vrc R-PQB.5).
 
       # Append, rebuild, commit and push as one retryable unit.
       #

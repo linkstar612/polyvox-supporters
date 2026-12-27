@@ -152,7 +152,16 @@ aggregator, which puts the edit onto the card the code names
 (`applyCardEdits` in `cards.mjs`, every field checked again with
 `card-edit.mjs`). A code names the card it owns; the hashes that do are
 published as `manifest.card_codes`, and the preset lists as
-`manifest.card_presets`. One edit per code every 10 minutes.
+`manifest.card_presets`. A card can be saved again after 20 seconds.
+
+Another device of the same person (polyvox-vrc R-PQB.4). A card saved on a
+phone or a Steam Deck goes up from there. The install the person paid from
+signs with its device key that their other devices may send its card. They get
+that word through the person's sealed Sync and send it as `for`, beside their
+own license, and the card is filed under the install that signed, which has to
+be on the list. The word is `v1.<public half>.<last second it holds>.<signature>`
+over `polyvox-card-word-v1\n<public half>\n<last second>`. It opens this route
+alone and is not kept.
 
 Who owns a card (security audit 2026-12-15). The name on a payment is free
 text, so it proves nothing about who paid. The first donation code ever paid
@@ -248,6 +257,14 @@ part comes off by itself and the rest of the card stays (R-POZ.14).
 `manifest.founder_codes` lists the codes whose card holds a Founder number, by
 hash like `card_codes`, so the app can open the Founder parts before the card is
 ever saved.
+
+## The list as it is now (polyvox-vrc R-PQB.5)
+
+`GET https://doorman.getpolyvox.com/wall` answers with `manifest.json` as it is
+on main, at most 5 seconds old (`worker/wall-route.js`).
+`raw.githubusercontent.com` keeps each answer for five minutes, so a card just
+saved was out of sight that long. The app asks here while the wall is on screen
+and reads GitHub's copy when this door does not answer.
 
 ## Reporting a card (R-OSL.3)
 

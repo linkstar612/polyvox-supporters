@@ -177,8 +177,9 @@ export const VRCHAT_IMAGE_HOSTS = [
   "d348imysud55la.cloudfront.net",
 ];
 
-/// How long a code waits between two accepted edits.
-export const CARD_EDIT_INTERVAL_S = 600;
+/// How long a card waits between two accepted edits. Ten minutes until 2026-12-27:
+/// somebody who saw a slip in the card they had just saved could not put it right.
+export const CARD_EDIT_INTERVAL_S = 20;
 
 /// Catalog ids are short lowercase words with dots or underscores.
 const CATALOG_ID = /^[a-z0-9][a-z0-9_.]{0,39}$/;
