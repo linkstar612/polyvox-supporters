@@ -89,19 +89,26 @@ export function invoiceSubscription(inv) {
 const invoicePi = (inv) =>
   typeof inv?.payment_intent === "string" ? inv.payment_intent : (inv?.payment_intent?.id ?? "");
 
-/** The one item the app's payment server sells that earns a Founder number. */
-const FOUNDER_PLUS = "founder_plus";
+/** The two sales that earn a Founder number, by the `metadata.sku` they carry,
+ *  and the goal each is booked under. The app's payment server names Founder+
+ *  this way, and so do HGM LLC's own Payment Links for both packs. */
+const FOUNDER_SKUS = new Map([
+  ["founder_pack", "founder"],
+  ["founder_plus", "founder_plus"],
+]);
 
 /** Every paid checkout session that was a gift or a Founder sale, as
  *  ledger-shaped records.
  *
  *  A session opened by the app's payment server (polyvox-vrc
- *  `worker/usage-gateway`) names what it sold in `metadata.sku`. Founder+
- *  takes the goal `founder_plus`, which founders.mjs numbers like a Payment
- *  Link sale. A theme pack, a pass or Vox is a purchase, not a gift: booked
- *  here it would fill a goal and take the month's first-gift trophy, so it is
- *  only counted in `sales`, and its subscription goes in `sold` so that its
- *  renewals are left out as well.
+ *  `worker/usage-gateway`) names what it sold in `metadata.sku`, and HGM
+ *  LLC's Founder Payment Links do the same. The Founder pack and Founder+ take
+ *  the goals `founder` and `founder_plus`, which founders.mjs numbers. On
+ *  2026-12-27 the first Founder pack sold on that account was dropped here as
+ *  a store sale, and its buyer had no card. A theme pack, a pass or Vox is a
+ *  purchase, not a gift: booked here it would fill a goal and take the month's
+ *  first-gift trophy, so it is only counted in `sales`, and its subscription
+ *  goes in `sold` so that its renewals are left out as well.
  *
  *  Amounts are read off `s.currency` / `s.amount_total` and pushed through the
  *  same `toUsd` the ledger uses, which is correct on both sides of an Adaptive
@@ -151,7 +158,8 @@ export async function stripeSessions(key, {
     if (s.payment_status !== "paid") continue;
     const sub = typeof s.subscription === "string" ? s.subscription : (s.subscription?.id ?? "");
     const sku = s.metadata?.sku ?? "";
-    if (sku && sku !== FOUNDER_PLUS) {
+    const founderGoal = FOUNDER_SKUS.get(sku);
+    if (sku && !founderGoal) {
       sales += 1;
       if (sub) sold.add(sub);
       continue;
@@ -165,7 +173,7 @@ export async function stripeSessions(key, {
       // the one time a session carries.
       at: new Date(s.created * 1000).toISOString(),
       ...money(s.amount_total, s.currency),
-      goal: sku === FOUNDER_PLUS ? FOUNDER_PLUS : (linkToGoal[s.payment_link] ?? defaultGoal),
+      goal: founderGoal ?? linkToGoal[s.payment_link] ?? defaultGoal,
       // An absent field, an empty field, or a link carrying no field at all
       // all mean the same thing: counts toward the goal, not named.
       name: displayName(named?.text?.value),
