@@ -43,11 +43,12 @@
 // of the token's; see wall-route.js.
 
 import { handleCard } from "./card-route.js";
+import { rebuildSoon } from "./rebuild-now.js";
 import { handleReport } from "./report-route.js";
 import { handleWall } from "./wall-route.js";
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const { hostname, pathname: path } = new URL(request.url);
     if (request.method === "GET" && path === "/wall" && !hostname.endsWith(".workers.dev")) {
       return handleWall(request, env);
@@ -56,11 +57,13 @@ export default {
       return new Response("ko-fi doorman", { status: 405 });
     }
     if (path === "/stripe") {
-      return stripeDoorbell(request, env);
+      return stripeDoorbell(request, env, ctx);
     }
     // Routed before the Ko-fi branch, which reads every other POST as a form.
     if (path === "/card") {
-      return handleCard(request, env);
+      const saved = await handleCard(request, env);
+      if (saved.ok) rebuildSoon(ctx, env);
+      return saved;
     }
     // R-OSL.3 (D1001): a report of a wall card, from the app or the site.
     if (path === "/report") {
@@ -144,6 +147,7 @@ export default {
     if (!res.ok) {
       return new Response(`dispatch failed: ${res.status}`, { status: 502 });
     }
+    rebuildSoon(ctx, env, { entry });
     return new Response("ok", { status: 200 });
   },
 
@@ -187,7 +191,7 @@ const STRIPE_EVENTS = new Set([
 // rejects a redelivery, only a captured request replayed later.
 const STRIPE_TOLERANCE_S = 300;
 
-async function stripeDoorbell(request, env) {
+async function stripeDoorbell(request, env, ctx) {
   // Same reasoning as KOFI_TOKEN above: a 503 makes Stripe retry, so a URL
   // registered before its secret loses nothing.
   if (!env.STRIPE_WEBHOOK_SECRET) {
@@ -209,6 +213,7 @@ async function stripeDoorbell(request, env) {
   }
   if (!STRIPE_EVENTS.has(type)) return new Response("ok", { status: 200 });
 
+  rebuildSoon(ctx, env);
   const res = await ringAggregator(env);
   // Stripe retries a non-2xx for three days, and an extra aggregator run is
   // harmless, so a failed dispatch is surfaced rather than swallowed.

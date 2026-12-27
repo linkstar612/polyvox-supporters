@@ -8,14 +8,17 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 import doorman, { ringAggregator } from "./kofi-doorman.js";
+import { rebuildSoon } from "./rebuild-now.js";
 
 export default doorman;
 
 /** `ring()`: somebody paid for a Founder pack or left a tip on HGM LLC's
- *  Stripe account, so the wall is rebuilt now instead of at the next cron run.
- *  Answers whether GitHub took it. */
+ *  Stripe account, so the wall is rebuilt here in a few seconds and by the
+ *  Action after that, instead of at the next cron run. Answers whether GitHub
+ *  took the second one. */
 export class SupportersBell extends WorkerEntrypoint {
   async ring() {
+    rebuildSoon(this.ctx, this.env);
     return (await ringAggregator(this.env)).ok;
   }
 }
