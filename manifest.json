@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-27T16:37:43.790Z",
+  "updated_at": "2026-12-27T18:38:58.932Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -990,16 +990,24 @@
           {
             "pattern": "p.quality_role",
             "words": [
-              "w.legendary",
-              "w.storyteller"
+              "w.talkative",
+              "w.mentor"
+            ]
+          },
+          {
+            "pattern": "p.role_from_place",
+            "words": [
+              "w.moon_moth",
+              "w.night_market"
             ]
           }
-        ]
+        ],
+        "join": "j.but"
       },
       "stats": {
-        "heard_h": 257,
-        "spoken_h": 165,
-        "streak": 49
+        "heard_h": 259,
+        "spoken_h": 166,
+        "streak": 50
       },
       "turn": "board",
       "hover": "stamp",
