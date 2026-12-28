@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-28T01:01:16.645Z",
+  "updated_at": "2026-12-28T01:39:51.726Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -944,6 +944,9 @@
       },
       {
         "id": "ink"
+      },
+      {
+        "id": "fireplace"
       },
       {
         "id": "candy_cane"
