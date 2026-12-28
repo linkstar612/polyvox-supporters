@@ -295,14 +295,6 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
   const worn = themesWorn(checked.edit);
   const themes = worn.length ? (await readThemes(body.themes, store)).filter((id) => worn.includes(id)) : [];
 
-  // R-PMR.7: a look only lenders have. Everybody else's edit asks nobody.
-  if (unlentLook(checked.edit, 0)) {
-    const hours = await lentHours(env.LEND_DB, signed.hwid_hash);
-    if (hours === null) return json({ error: "upstream" }, 502);
-    const unlent = unlentLook(checked.edit, hours);
-    if (unlent) return json({ error: "title_refused", field: unlent }, 403);
-  }
-
   // Nothing above touched GitHub, so a prober spends none of the token.
   if (!env.GH_TOKEN || !env.GH_REPO) return json({ error: "not_configured" }, 503);
 
@@ -322,8 +314,18 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
 
   // R-PKT.3: only a developer's install may pick the band its card wears. A
   // supporter's band is what they gave, so an edit that names one is refused.
-  if (checked.edit.band !== undefined && !(manifest.data?.developer_codes ?? []).includes(key)) {
+  const developer = (manifest.data?.developer_codes ?? []).includes(key);
+  if (checked.edit.band !== undefined && !developer) {
     return json({ error: "invalid_field", field: "band" }, 403);
+  }
+
+  // R-PMR.7: a look only lenders have. Everybody else's edit asks nobody, and a
+  // developer's app opens all of it to look at.
+  if (!developer && unlentLook(checked.edit, 0)) {
+    const hours = await lentHours(env.LEND_DB, signed.hwid_hash);
+    if (hours === null) return json({ error: "upstream" }, 502);
+    const unlent = unlentLook(checked.edit, hours);
+    if (unlent) return json({ error: "title_refused", field: unlent }, 403);
   }
 
   // R-OSL.3 (D1001): socials need Silver and a moving frame needs Gold. The

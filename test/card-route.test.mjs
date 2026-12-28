@@ -378,6 +378,12 @@ test("the titles only lenders have need hours our own server counted (R-PMR.7)",
   const asked = mine(0);
   assert.equal((await save(wears("w.curious", "w.listener"), asked)).status, 200);
   assert.equal(asked.asked, 0);
+
+  // A developer's app opens everything, so their card saves with none lent.
+  const github = fakeGitHub({ cardCodes });
+  github.files.set("manifest.json", JSON.stringify({ card_codes: cardCodes, developer_codes: cardCodes, supporters: [] }));
+  assert.equal((await post(wears("w.tireless", "w.lamplighter"), { github, env: { ...ENV, LEND_DB: asked } })).status, 200);
+  assert.equal(asked.asked, 0);
 });
 
 test("whoever paid without a name puts one on their first card, and not somebody else's (R-PRT.9)", async () => {
