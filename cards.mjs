@@ -26,11 +26,11 @@
 
 import { createHash } from "node:crypto";
 
-import { CARD_CATALOG, CARD_FORMS } from "./card-catalog.mjs";
-import { DOORMAN_PROGRESS, cardProgress, checkEdit, lookShape, perksBeyond, socialUrl } from "./card-edit.mjs";
-import { checkLook } from "./card-titles.mjs";
+import { CARD_CATALOG } from "./card-catalog.mjs";
+import { DOORMAN_PROGRESS, cardProgress, checkEdit, lookRefused, lookShape, perksBeyond, socialUrl } from "./card-edit.mjs";
+import { installs } from "./installs.mjs";
 import { LADDER } from "./ladder.mjs";
-import { livePass } from "./pass.mjs";
+import { cardThemes, livePass } from "./pass.mjs";
 
 /// Every trophy the wall can show. `color` is the trophy's own, not the card's.
 /// Ids are permanent: unlock rows and installed apps key on them, so a trophy
@@ -458,20 +458,32 @@ export function linkByCode(records) {
   });
 }
 
-/// Whether the code with this hash owns the card with this name: it is the
-/// card's first code (`binding.owners`) or one the owner approved by hand
-/// (`binding.approved`). `binding` is card-owners.mjs `bindCardOwners`.
+/// The card names each code hash owns: the card's first code
+/// (`binding.owners`), the ones the owner approved by hand
+/// (`binding.approved`), and every other code of an install that has one of
+/// those (`binding.now`, installs.mjs), since a renewed license is a new code.
+function ownedBy(binding) {
+  const names = new Map();
+  const add = (hash, name) => names.set(hash, (names.get(hash) ?? new Set()).add(name));
+  for (const [name, hash] of Object.entries(binding?.owners ?? {})) add(hash, name);
+  for (const [name, list] of Object.entries(binding?.approved ?? {})) {
+    for (const hash of Array.isArray(list) ? list : []) add(hash, name);
+  }
+  for (const group of installs(binding?.now)) {
+    const held = [...group].flatMap((hash) => [...(names.get(hash) ?? [])]);
+    for (const hash of group) for (const name of held) add(hash, name);
+  }
+  return names;
+}
+
+/// Whether the code with this hash owns the card with this name (`ownedBy`).
+/// `binding` is card-owners.mjs `bindCardOwners` with the mint's `now`.
 ///
 /// The name on a payment is free text, so it proves nothing about who paid.
 /// Somebody who pays under another supporter's name with their own code still
 /// adds money to that card, and owns nothing on it.
 export function codeOwns(binding, name, hash) {
-  const key = fold(name);
-  if (!key || !hash) return false;
-  const owners = binding?.owners ?? {};
-  if (Object.hasOwn(owners, key) && owners[key] === hash) return true;
-  const approved = binding?.approved ?? {};
-  return Object.hasOwn(approved, key) && Array.isArray(approved[key]) && approved[key].includes(hash);
+  return Boolean(fold(name) && ownedBy(binding).get(hash)?.has(fold(name)));
 }
 
 /// Which card each donation code names, keyed by the code's hash (R-OJJ.11).
@@ -481,14 +493,8 @@ export function codeOwns(binding, name, hash) {
 /// published as `manifest.card_codes`, which tells the doorman a code may edit
 /// a card and says nothing about which: the names stay in this function.
 export function cardCodes(binding) {
-  const names = new Map();
-  const add = (hash, name) => names.set(hash, (names.get(hash) ?? new Set()).add(name));
-  for (const [name, hash] of Object.entries(binding?.owners ?? {})) add(hash, name);
-  for (const [name, list] of Object.entries(binding?.approved ?? {})) {
-    for (const hash of Array.isArray(list) ? list : []) add(hash, name);
-  }
   const out = new Map();
-  for (const [hash, set] of names) if (set.size === 1) out.set(hash, [...set][0]);
+  for (const [hash, set] of ownedBy(binding)) if (set.size === 1) out.set(hash, [...set][0]);
   return out;
 }
 
@@ -497,15 +503,17 @@ export function cardCodes(binding) {
 /// `band` is not here on purpose: no edit can set a supporter's band.
 const EDIT_FIELDS = ["name", "tagline", "accent", "background", "avatar_url", "accent_hex"];
 /// The guild card look (R-OXB.4, R-OXB.6, R-OXB.7), checked per card, plus
-/// the motif, frame and stats strip (R-OXB.5).
-const LOOK_FIELDS = ["motif", "frame", "plate", "emblem", "stamps", "title", "stats"];
+/// the motif, frame and stats strip (R-OXB.5), and the back of the card with
+/// its two movements (R-PPB.6).
+const LOOK_FIELDS = ["motif", "frame", "plate", "emblem", "stamps", "title", "stats", "turn", "hover", "study"];
 
 /// The wall with each supporter's own edit applied (R-OJJ.11).
 ///
 /// `edits` is card-edits.json -> `edits`, keyed by code hash; `owners` is
 /// `cardCodes`. Every field is checked again with the Worker's own rules
 /// (card-edit.mjs), so a hand edit to the file cannot put anything on the wall
-/// the editor could not. `reverts` is overrides.json -> `card_edit_reverts`:
+/// the editor could not. A supporter with two PCs has an edit from each, and the
+/// newest is the card. `reverts` is overrides.json -> `card_edit_reverts`:
 /// a card name (as the ledger has it, or as edited) or a code hash, case-folded,
 /// and an edit it matches is ignored, which is how the owner undoes one.
 ///
@@ -516,20 +524,22 @@ const LOOK_FIELDS = ["motif", "frame", "plate", "emblem", "stamps", "title", "st
 ///
 /// R-PIY.8: an edit saved with a Supporter Pass that is still live on `today`
 /// (`YYYY-MM-DD`, UTC) wears what the pass's level opens. The card's own band
-/// is untouched, so the look goes on the run after the pass ends.
+/// is untouched, so the look goes on the run after the pass ends. A part that
+/// comes with a Store theme stays, once the doorman saw its license (R-PQT.5).
 export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts = [], today = "" } = {}) {
   const struck = new Set((reverts ?? []).map((r) => fold(r)));
   const byOwner = new Map();
-  for (const [hash, raw] of Object.entries(edits ?? {})) {
+  const oldestFirst = Object.entries(edits ?? {}).sort(([, a], [, b]) => String(a?.at ?? "").localeCompare(String(b?.at ?? "")));
+  for (const [hash, raw] of oldestFirst) {
     const owner = owners.get(hash);
     if (!owner || struck.has(fold(hash))) continue;
-    byOwner.set(owner, { ...storedEdit(raw), pass: livePass(raw?.pass, today) });
+    byOwner.set(owner, { ...storedEdit(raw), pass: livePass(raw?.pass, today), themes: cardThemes(raw?.themes) });
   }
   if (!byOwner.size) return cards ?? [];
   const taken = new Set((cards ?? []).map((c) => fold(c?.name)));
   return (cards ?? []).map((c) => {
     const key = fold(c?.name);
-    const { edit, look, pass } = byOwner.get(key) ?? {};
+    const { edit, look, pass, themes } = byOwner.get(key) ?? {};
     if (!edit || struck.has(key) || (edit.name && struck.has(fold(edit.name)))) return c;
     const out = { ...c };
     if (edit.name && (fold(edit.name) === key || !taken.has(fold(edit.name)))) {
@@ -537,7 +547,7 @@ export function applyCardEdits(cards, { edits = {}, owners = new Map(), reverts 
       taken.add(fold(edit.name));
     }
     const opens = pass ? { ...c, band: higherBand(c?.band, pass) } : c;
-    wear(out, { edit, look }, { progress: cardProgress(opens), band: opens?.band });
+    wear(out, { edit, look }, { progress: cardProgress(opens, { pass, themes }), band: opens?.band });
     return out;
   });
 }
@@ -598,14 +608,15 @@ function storedEdit(raw) {
 
 /// Puts a checked edit on `card`, everything but its name. Checked against
 /// this card, field by field, so a plate the card has not earned drops the
-/// plate and keeps the title. A backdrop with a tier or Founder unlock
-/// (R-OXB.5) is checked the same way, and a perk above the card's band is
-/// dropped even when the doorman let it through (R-OSL.3).
+/// plate and keeps the title. A background or a color with an unlock of its own
+/// (R-OXB.5, R-POZ.14) is checked the same way, a sticker by itself, and a perk
+/// above the card's band is dropped even when the doorman let it through
+/// (R-OSL.3).
 function wear(card, { edit, look }, { progress, band }) {
   const beyond = new Set(perksBeyond({ ...edit, ...look }, band).map((p) => p.field));
   for (const f of EDIT_FIELDS.slice(1)) {
     if (!edit[f] || beyond.has(f)) continue;
-    if (f === "background" && checkLook(CARD_CATALOG, CARD_FORMS, { background: edit[f] }, progress)) continue;
+    if ((f === "accent" || f === "background") && lookRefused({ [f]: edit[f] }, progress)) continue;
     card[f] = edit[f];
   }
   // The link is built from the platform's own pattern here, so what the wall
@@ -615,7 +626,10 @@ function wear(card, { edit, look }, { progress, band }) {
   }
   for (const f of LOOK_FIELDS) {
     if (look[f] === undefined || beyond.has(f)) continue;
-    if (!checkLook(CARD_CATALOG, CARD_FORMS, { [f]: look[f] }, progress)) card[f] = look[f];
+    if (f === "stamps") {
+      const open = look.stamps.filter((s) => !lookRefused({ stamps: [s] }, progress));
+      if (open.length && !lookRefused({ stamps: open }, progress)) card.stamps = open;
+    } else if (!lookRefused({ [f]: look[f] }, progress)) card[f] = look[f];
   }
 }
 
@@ -634,6 +648,15 @@ export function ladderByCode(owners = new Map(), cards = []) {
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
 }
 
+/// The codes whose card has a Founder number (R-POZ.14), as `manifest.founder_codes`.
+/// A band alone does not say it: somebody who gave after the numbers ran out has
+/// one too. The app opens the Founder parts by it before the card is ever saved.
+/// Keyed by the hash like `card_ladder`, so it names nobody.
+export function founderCodes(owners = new Map(), cards = []) {
+  const numbered = new Set((cards ?? []).filter((c) => c?.founder_no).map((c) => fold(c.name)));
+  return [...owners].filter(([, owner]) => numbered.has(owner)).map(([hash]) => hash).sort();
+}
+
 // --- R-PKT.3: the people who make Polyvox -------------------------------------
 //
 // A developer has every perk a supporter can earn, and never counts as one: no
@@ -645,6 +668,9 @@ export function ladderByCode(owners = new Map(), cards = []) {
 // a fallback name, and the hash of the donation code of each install that
 // person uses, the same hash `card-owners.json` approves a second install by.
 // The owner writes it by hand, so no payment and no request can add anybody.
+// `"card": "maker"` beside them gives that person the card made for who makes
+// Polyvox (R-POZ.10, `maker` in the catalog). It stands until one of their
+// installs saves one.
 
 const CODE_HASH = /^[0-9a-f]{64}$/;
 
@@ -660,23 +686,25 @@ export function readDevelopers(raw = []) {
       .filter((c) => CODE_HASH.test(c) && !seen.has(c));
     if (!name || !codes.length) continue;
     for (const c of codes) seen.add(c);
-    out.push({ name, codes });
+    out.push(d.card === "maker" ? { name, codes, card: "maker" } : { name, codes });
   }
   return out;
 }
 
 /** The cards developers saved from their own installs. A developer who has
- *  saved nothing (or cleared the card) has none, so nobody appears here
- *  without having asked to. Several installs share one card: the latest edit is
- *  the card. The band is the one the edit picked, the top one when it picked
+ *  saved nothing has the card made for them, or none, and one who cleared the
+ *  card has none, so nobody appears here without having asked to. Several
+ *  installs share one card: the latest edit is the card. The band is the one the edit picked, the top one when it picked
  *  none. A name already on the wall (`taken`) is not worn twice. */
 export function developerCards(developers = [], { edits = {}, reverts = [], taken = [] } = {}) {
   const struck = new Set((reverts ?? []).map((r) => fold(r)));
   const names = new Set((taken ?? []).map((n) => fold(n)));
   const out = [];
-  for (const { name, codes } of developers ?? []) {
+  for (const { name, codes, card: gift } of developers ?? []) {
     if (struck.has(fold(name))) continue;
-    const latest = codes
+    // Links to other places need the 18+ box, which the owner answered for this one.
+    const made = gift === "maker" && !codes.some((c) => edits?.[c]) ? { ...CARD_CATALOG.maker, adult: true } : null;
+    const latest = made ?? codes
       .filter((c) => edits?.[c] && !struck.has(c))
       .map((c) => edits[c])
       .sort((a, b) => String(b?.at ?? "").localeCompare(String(a?.at ?? "")))[0];
@@ -688,6 +716,7 @@ export function developerCards(developers = [], { edits = {}, reverts = [], take
     names.add(fold(wanted));
     // Every item is open to a developer, whatever band the card wears.
     wear(card, { edit, look }, { progress: DOORMAN_PROGRESS, band: top });
+    if (made?.link) card.link = made.link;
     out.push(card);
   }
   return out;
@@ -703,19 +732,29 @@ export function developerCards(developers = [], { edits = {}, reverts = [], take
 ///
 /// "Its own card" is a card the code owns (`codeOwns` on `binding`), not any
 /// card whose name the payment carried: a payment under somebody else's name
-/// unlocks nothing of theirs.
+/// unlocks nothing of theirs. A code tied to a card by hand (card-link.mjs) was
+/// in no payment and unlocks what that card wears. Every code of one install
+/// unlocks the same (installs.mjs).
 export function buildUnlocks(records, wall = [], binding = {}) {
   const byName = new Map((wall ?? []).map((s) => [fold(s?.name), s]));
   const out = {};
+  const add = (key, more) => {
+    const ids = new Set([...(out[key] ?? ["first_light"]), ...more]);
+    out[key] = [...ids].sort((a, b) => (BADGE_RANK.get(a) ?? 99) - (BADGE_RANK.get(b) ?? 99));
+  };
   for (const r of records ?? []) {
     const code = codeFrom(r);
     if (!code) continue;
     const key = hashCode(code);
-    const ids = new Set(out[key] ?? ["first_light"]);
-    if (r.first_of_month === true) ids.add("first_of_month");
     const own = codeOwns(binding, r.name, key) ? byName.get(fold(r.name)) : null;
-    for (const b of own?.badges ?? []) ids.add(b);
-    out[key] = [...ids].sort((a, b) => (BADGE_RANK.get(a) ?? 99) - (BADGE_RANK.get(b) ?? 99));
+    add(key, [...(r.first_of_month === true ? ["first_of_month"] : []), ...(own?.badges ?? [])]);
+  }
+  for (const [key, name] of cardCodes(binding)) {
+    if (!out[key] && byName.has(name)) add(key, byName.get(name).badges ?? []);
+  }
+  for (const group of installs(binding?.now)) {
+    const held = [...group].flatMap((key) => out[key] ?? []);
+    if (held.length) for (const key of group) add(key, held);
   }
   return out;
 }

@@ -10,8 +10,8 @@
 // What the server can and cannot see. It knows the catalog, so it refuses an
 // unknown id, a bad shape, a refused word pair and a title that runs past the
 // length limit in any language. The aggregator also knows the card, so it
-// enforces tier, founder and badge unlocks there. Play progress (level,
-// totals, languages, quests, Study words, season words) lives on the
+// enforces tier, founder, pass and badge unlocks there. Play progress (level,
+// totals, languages, quests, Study words, season goals) lives on the
 // player's machine and is not sent anywhere yet, so both trust the editor's
 // own check for those (`trustPlay`). That is cosmetic only: every word is
 // still one this catalog wrote. Binding a play ledger makes it strict.
@@ -21,9 +21,11 @@
 // the aggregator trusts a card the doorman let through (`trustLend`).
 
 /// Unlock kinds that only the player's machine can see today.
-export const PLAY_KINDS = new Set(["level", "total", "langs", "quest", "season", "pack"]);
-/// Unlock kinds that need the card (tier, founder, badges).
-export const CARD_KINDS = new Set(["tier", "badge"]);
+export const PLAY_KINDS = new Set(["level", "total", "season_total", "langs", "quest", "season"]);
+/// Unlock kinds that need the card: its step, its trophies, a pass that runs
+/// now (R-POZ.14), a theme from the Store (R-PQT.5), and `pack`, the developers'
+/// own words, which nobody else wears.
+export const CARD_KINDS = new Set(["tier", "badge", "pass", "theme", "pack"]);
 
 function bandRank(band) {
   const b = band.trim().toUpperCase().slice(0, 2);
@@ -46,8 +48,15 @@ function isUnlocked(u, p) {
       if (u.tier === "founder") return Boolean(p.founder || p.founderPlus);
       if (u.tier === "founder_plus") return Boolean(p.founderPlus);
       return (TIER_RANK[p.tier ?? ""] ?? 0) >= Math.max(1, TIER_RANK[u.tier] ?? 0);
+    case "pass":
+      return Boolean(p.pass);
+    case "theme":
+      return Boolean(p.pass) || (p.themes ?? []).includes(u.theme);
     case "total":
       return (p.totals?.[u.key] ?? 0) >= u.at;
+    // R-POZ.13: counted only while the season ran.
+    case "season_total":
+      return (p.seasonTotals?.[u.season]?.[u.key] ?? 0) >= u.at;
     case "langs": {
       const need = bandRank(u.band);
       return Object.values(p.langs ?? {}).filter((b) => bandRank(b) >= need).length >= u.count;
@@ -67,7 +76,8 @@ function findWord(cat, id) {
   return s ? { study: true, w: s } : null;
 }
 function wordOpen(any, p) {
-  if (any.study && p.trustPlay) return true;
+  // R-PRQ.4: using the language opens its words, which is play like any count.
+  if (any.study && (p.trustPlay || (any.w.unlock && isUnlocked(any.w.unlock, p)))) return true;
   if (!any.study && any.w.unlock.kind === "season" && p.trustPlay) return true;
   if (!any.study) {
     if (any.w.unlock.kind === "season") return (p.seasonWords ?? []).includes(any.w.id);
@@ -120,22 +130,24 @@ function fill(template, n, form) {
   }
   return out + rest;
 }
-function renderClause(cat, lf, clause, agree, notes) {
+function renderClause(cat, lf, clause, agree, reader, notes) {
   const pat = cat.patterns.find((p) => p.id === clause.pattern);
   if (!pat || clause.words.length !== pat.slots.length) return null;
   const person = agree && (lf.agree ?? []).includes(agree) ? agree : null;
   const defaultG = lf.default_g ?? "m";
-  const headId = clause.words[pat.head];
-  if (headId === void 0) return null;
-  const head = findWord(cat, headId);
-  if (!head) return null;
-  let headG;
-  if (head.study) {
-    headG = lf.foreign?.g ?? defaultG;
-  } else {
-    const v = lf.words[head.w.id];
-    if (v === void 0) return null;
-    headG = nounGender(v) ?? person ?? defaultG;
+  let headG = person ?? defaultG;
+  // A title that is worn as it is has no word, and goes by the person.
+  if (pat.slots.length > 0) {
+    const headId = clause.words[pat.head];
+    const head = headId === void 0 ? null : findWord(cat, headId);
+    if (!head) return null;
+    if (head.study) {
+      headG = lf.foreign?.g ?? defaultG;
+    } else {
+      const v = lf.words[head.w.id];
+      if (v === void 0) return null;
+      headG = nounGender(v) ?? person ?? defaultG;
+    }
   }
   const template = pick(lf.patterns[pat.id], [headG, "t", "m"]);
   if (template === null) return null;
@@ -151,7 +163,7 @@ function renderClause(cat, lf, clause, agree, notes) {
       local.push({
         text: any.w.text,
         reading: any.w.reading ?? null,
-        gloss: any.w.gloss?.[lf.locale] ?? any.w.gloss?.en ?? null
+        gloss: any.w.gloss?.[reader] ?? any.w.gloss?.en ?? null
       });
       if (kase === "gen") return (lf.foreign?.gen ?? "{x}").replaceAll("{x}", any.w.text);
       return any.w.text;
@@ -170,11 +182,11 @@ function capFirst(s) {
   if (cps.length === 0) return s;
   return cps[0].toUpperCase() + cps.slice(1).join("");
 }
-function renderIn(cat, lf, title) {
+function renderIn(cat, lf, title, reader) {
   const notes = [];
   const parts = [];
   for (const c of title.clauses) {
-    const r = renderClause(cat, lf, c, title.agree ?? null, notes);
+    const r = renderClause(cat, lf, c, title.agree ?? null, reader, notes);
     if (r === null) return null;
     parts.push(r);
   }
@@ -201,9 +213,16 @@ function renderIn(cat, lf, title) {
   if (lf.cap_first !== false) text = capFirst(text);
   return { text, locale: lf.locale, notes };
 }
+/** A title for a reader of `locale`. One that is worn in another language (R-PRQ.5) stands in that one, and what it
+ *  says in the reader's is the first note. */
 function renderTitle(cat, forms, title, locale) {
   const lf = forms[locale] ?? forms.en;
-  return renderIn(cat, lf, title) ?? renderIn(cat, forms.en, title);
+  const own = renderIn(cat, lf, title, lf.locale) ?? renderIn(cat, forms.en, title, lf.locale);
+  if (!own || !title.lang || title.lang === locale || !cat.locales.includes(title.lang) || !forms[title.lang]) return own;
+  const there = renderIn(cat, forms[title.lang], title, locale);
+  if (!there) return own;
+  if (there.text !== own.text) there.notes.unshift({ text: "", reading: null, gloss: own.text });
+  return there;
 }
 function checkTitle(cat, forms, title, p) {
   const n = title.clauses?.length ?? 0;
@@ -218,6 +237,11 @@ function checkTitle(cat, forms, title, p) {
     return "bad_title";
   }
   if (title.agree && !["m", "f", "n"].includes(title.agree)) return "bad_agree";
+  if (title.lang) {
+    if (!cat.locales.includes(title.lang)) return "bad_lang";
+    const l = (cat.title_langs ?? []).find((x) => x.id === title.lang);
+    if (!l || !isUnlocked(l.unlock, p)) return `locked:${title.lang}`;
+  }
   let count = 0;
   for (const c of title.clauses) {
     const pat = cat.patterns.find((x) => x.id === c.pattern);
@@ -242,7 +266,7 @@ function checkTitle(cat, forms, title, p) {
     }
   }
   for (const loc of cat.locales) {
-    const r = renderTitle(cat, forms, title, loc);
+    const r = renderTitle(cat, forms, { ...title, lang: null }, loc);
     if (!r) return "bad_title";
     if (Array.from(r.text).length > cat.limits.title_chars) return `too_long:${loc}`;
   }
@@ -256,26 +280,43 @@ function fnv64(s) {
   }
   return h.toString(16).padStart(16, "0");
 }
-function allRenders(cat, forms, locale) {
-  let out = "";
-  for (const pat of cat.patterns) {
-    for (const a of wordsForSlot(cat, pat.slots[0])) {
-      for (const b of wordsForSlot(cat, pat.slots[1])) {
-        for (const agree of [null, "m", "f"]) {
-          const t = { clauses: [{ pattern: pat.id, words: [a.w.id, b.w.id] }], agree };
-          const r = renderTitle(cat, forms, t, locale);
-          out += `${r?.locale ?? "-"}	${r?.text ?? "-"}
-`;
-        }
-      }
-    }
+/** The word lists the golden hashes go over: each word of each place three times, beside three others of the other
+ *  places. A word's form comes from its pattern, its case and the head's gender and from nothing else, so that is
+ *  every form there is. */
+function combos(cat, pat) {
+  const lists = pat.slots.map((slot) => wordsForSlot(cat, slot).map((w) => w.w.id));
+  if (lists.length === 0) return [[]];
+  const out = [];
+  for (let shift = 0; shift < (lists.length === 1 ? 1 : 3); shift++) {
+    lists.forEach((own, i) => own.forEach((word, k) => {
+      out.push(lists.map((l, j) => (i === j ? word : l[(k + shift * 7) % l.length])));
+    }));
   }
   return out;
+}
+/** Every pattern with `combos`, for agreement none, m and f, then every joining word, then the first title worn in
+ *  every language: what the app's golden hashes are made from. */
+function allRenders(cat, forms, locale) {
+  const out = [];
+  const say = (t) => {
+    const r = renderTitle(cat, forms, t, locale);
+    out.push(r ? [r.locale, r.text, ...r.notes.filter((n) => !n.text).map((n) => n.gloss ?? "")].join("\t") : "-\t-");
+  };
+  for (const pat of cat.patterns) {
+    for (const words of combos(cat, pat)) {
+      for (const agree of [null, "m", "f"]) say({ clauses: [{ pattern: pat.id, words }], agree });
+    }
+  }
+  const first = cat.default_title.clauses[0];
+  for (const j of cat.joins) say({ clauses: [first, first], join: j.id });
+  for (const l of cat.title_langs ?? []) say({ ...cat.default_title, lang: l.id });
+  return out.map((line) => `${line}\n`).join("");
 }
 export {
   allRenders,
   bandRank,
   checkTitle,
+  combos,
   findWord,
   fnv64,
   isUnlocked,
@@ -292,12 +333,14 @@ export function itemOpen(list, id, p) {
   return isUnlocked(item.unlock, p) ? null : `locked:${id}`;
 }
 
-/** A whole card look: `{ background?, motif?, frame?, plate?, emblem?,
+/** A whole card look: `{ accent?, background?, motif?, frame?, plate?, emblem?,
  *  stamps?, title? }`. Null when it may be saved, or the first refusal code
- *  (the same codes the app shows). `stats` carries no unlock. */
+ *  (the same codes the app shows). `stats` carries no unlock. A background is a
+ *  picture or one of the plain backdrops from before them (R-POZ.5). */
 export function checkLook(cat, forms, look, p) {
   for (const [f, list] of [
-    ["background", cat.backdrops],
+    ["accent", cat.colors],
+    ["background", [...cat.backdrops, ...cat.pictures]],
     ["motif", cat.motifs],
     ["frame", cat.frames],
   ]) {

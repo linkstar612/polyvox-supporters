@@ -24,9 +24,9 @@
 // `card_edit_reverts`. The Worker never writes overrides.json, so it can never
 // race a hand edit there.
 
-import { CARD_EDIT_INTERVAL_S, checkEdit, openedByPass, perksBeyond, unlentLook } from "../card-edit.mjs";
+import { CARD_EDIT_INTERVAL_S, checkEdit, openedByPass, perksBeyond, themesWorn, unlentLook } from "../card-edit.mjs";
 import { ladderReaches } from "../ladder.mjs";
-import { PASS_KEYS_HEX, readPass } from "../pass.mjs";
+import { PASS_KEYS_HEX, readPass, readThemes } from "../pass.mjs";
 
 /// The two Ed25519 public keys every shipped build verifies against
 /// (crates/polyvox-license/src/lib.rs, PUBLIC_KEY_HEX then MINT_PUBLIC_KEY_HEX).
@@ -139,6 +139,33 @@ export async function donationCode(licenseText) {
 
 export const codeHash = async (code) => hex(await sha256(new TextEncoder().encode(code)));
 
+/** What stays the same when an install's license is renewed: the hash of its
+ *  device key, as the license mint gives it (license-mint `installHashOf`).
+ *  Null for a license that names no key. */
+export const installHash = async (deviceKey) =>
+  typeof deviceKey === "string" && deviceKey ? codeHash(`polyvox-card-install-v1\n${deviceKey}`) : null;
+
+// --- Another device's card -----------------------------------------------------
+
+/** R-PQB.4: which install says that this card may be filed under it, or null.
+ *
+ *  A person saves their card on any of their devices, and the wall knows only
+ *  the install they paid from. That install signs, with its own device key,
+ *  `v1.<public half>.<last second it holds>.<signature>` (license.rs,
+ *  `card_word`), and the person's other devices get it through their sealed
+ *  Sync. It names no license and no person, and it opens this route only. */
+export async function installThatSaidSo(word, now) {
+  const [, key, until, sig] = /^v1\.([A-Za-z0-9+/]{43}=)\.(\d{10})\.([A-Za-z0-9+/]{86}==)$/.exec(typeof word === "string" ? word : "") ?? [];
+  if (!key || Number(until) * 1000 <= now) return null;
+  try {
+    const signer = await crypto.subtle.importKey("raw", b64Bytes(key), { name: "Ed25519" }, false, ["verify"]);
+    const said = new TextEncoder().encode(`polyvox-card-word-v1\n${key}\n${until}`);
+    return (await crypto.subtle.verify({ name: "Ed25519" }, signer, b64Bytes(sig), said)) ? installHash(key) : null;
+  } catch {
+    return null;
+  }
+}
+
 // --- GitHub ------------------------------------------------------------------
 
 export function gh(env, path, init = {}) {
@@ -211,7 +238,11 @@ const wears = (edit) => Object.keys(edit ?? {}).some((k) => k !== "at");
  *  (pass.mjs). It opens its level's looks on this card, and a card for a
  *  holder who has given nothing. `renew: true` changes the stored pass and
  *  nothing else: the app sends it, with the best pass it still holds, when one
- *  renews or was refunded. */
+ *  renews or was refunded.
+ *
+ *  R-PQB.4: `for` is the word of another install of the same person
+ *  (`installThatSaidSo`). The card is then filed under that one, and the license
+ *  and the pass stay the sender's own. */
 export async function handleCard(request, env, { now = Date.now(), keys, passKeys } = {}) {
   const text = await request.text();
   if (text.length > MAX_BODY_BYTES) return json({ error: "too_large" }, 413);
@@ -251,10 +282,18 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
   if (String(signed.hwid_hash ?? "").trim().toLowerCase() === TRANSFERABLE_HWID) {
     return json({ error: "license_not_machine_bound" }, 403);
   }
-  const key = await codeHash(await donationCode(fileText));
+  const code = await codeHash(await donationCode(fileText));
+  const install = await installHash(signed.device_key);
+  const other = body.for === undefined ? null : await installThatSaidSo(body.for, now);
+  if (body.for !== undefined && !other) return json({ error: "no_card" }, 403);
   // A pass that is forged, ended or another machine's reads as no pass: the
   // edit then opens what the card's gifts open.
-  const pass = await readPass(body.pass, { hwidHash: signed.hwid_hash, now, keys: passKeys ?? PASS_KEYS_HEX.map(hexBytes) });
+  const store = { hwidHash: signed.hwid_hash, keys: passKeys ?? PASS_KEYS_HEX.map(hexBytes) };
+  const pass = await readPass(body.pass, { ...store, now });
+  // R-PQT.5: the themes behind the parts this card wears. What else was bought
+  // is nobody's business, so no other theme is kept.
+  const worn = themesWorn(checked.edit);
+  const themes = worn.length ? (await readThemes(body.themes, store)).filter((id) => worn.includes(id)) : [];
 
   // R-PMR.7: a look only lenders have. Everybody else's edit asks nobody.
   if (unlentLook(checked.edit, 0)) {
@@ -269,10 +308,17 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
 
   const manifest = await readRepoJson(env, MANIFEST_PATH);
   if (manifest.failed) return json({ error: "upstream" }, 502);
+  // R-PQB.3: a renewed license is another code of the same install, whose card
+  // is kept under one of them (installs.mjs `editsByInstall`).
+  const alias = manifest.data?.card_alias ?? {};
+  const key = other ? (alias[other] ?? other) : (alias[code] ?? alias[install] ?? code);
   // A card is owned through a gift, or kept from a pass (`manifest.pass_codes`).
   const given = (manifest.data?.card_codes ?? []).includes(key);
   const owns = given || (manifest.data?.pass_codes ?? []).includes(key);
-  if (!owns && !pass && !clear && !renew) return json({ error: "no_card" }, 403);
+  // Somebody who paid without a name: the first card they save gives them one.
+  const unnamed = (manifest.data?.unnamed_codes ?? []).includes(key);
+  // A pass gives its holder a card of their own, never one under another install.
+  if (!owns && (other || (!pass && !clear && !renew))) return json({ error: "no_card" }, 403);
 
   // R-PKT.3: only a developer's install may pick the band its card wears. A
   // supporter's band is what they gave, so an edit that names one is refused.
@@ -280,15 +326,18 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
     return json({ error: "invalid_field", field: "band" }, 403);
   }
 
-  // R-OSL.3 (D1001): socials need Silver, a moving frame and a custom accent
-  // need Gold. The band is the aggregator's (`manifest.card_ladder`, absent
+  // R-OSL.3 (D1001): socials need Silver and a moving frame needs Gold. The
+  // band is the aggregator's (`manifest.card_ladder`, absent
   // meaning Bronze), so it moves with payments and never with the app. A live
   // pass counts as its level's band where that is higher.
   const band = manifest.data?.card_ladder?.[key] ?? "bronze";
   const ladder = pass && ladderReaches(pass.level, band) ? pass.level : band;
   const beyond = perksBeyond(checked.edit, ladder)[0];
   if (beyond) return json({ error: "tier_required", field: beyond.field, need: beyond.need }, 403);
-  const byPass = ladder === band ? {} : { by_pass: openedByPass(checked.edit, band, ladder) };
+  // Some parts come with a pass of any level (R-POZ.14), so a pass counts here
+  // even where the card's own band is the higher one.
+  const opened = pass ? openedByPass(checked.edit, band, ladder, themes) : [];
+  const byPass = ladder === band && !opened.length ? {} : { by_pass: opened };
 
   // Read, change, write with the blob sha; a 409 or 422 means somebody else
   // wrote first, so read again. The rate limit lives in the same file, which
@@ -303,9 +352,9 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
     // owner wait to edit their card.
     const same = pass?.level === stored?.pass?.level && pass?.until === stored?.pass?.until;
     if (renew && (!wears(stored) || same)) return json({ ok: true, key, edit: stored ?? {} });
-    // A card with no gift behind it has only the name its owner types, and may
-    // not take one the wall already wears.
-    if (!given && !clear && !renew) {
+    // A card with no gift behind it, or none with a name on it, has only the
+    // name its owner types, and may not take one the wall already wears.
+    if ((!given || unnamed) && !clear && !renew) {
       const name = fold(checked.edit.name);
       if (!name) return json({ error: "name_needed" }, 400);
       if (name !== fold(stored?.name) && wallNames(manifest.data).has(name)) return json({ error: "name_taken" }, 400);
@@ -328,7 +377,7 @@ export async function handleCard(request, env, { now = Date.now(), keys, passKey
     } else {
       // An ended pass stays, so a card that only a pass opened stays too.
       const kept = held ?? stored?.pass;
-      edits[key] = { ...checked.edit, at, ...(kept ? { pass: kept } : {}) };
+      edits[key] = { ...checked.edit, at, ...(themes.length ? { themes } : {}), ...(kept ? { pass: kept } : {}) };
     }
     const sorted = Object.fromEntries(Object.entries(edits).sort(([a], [b]) => a.localeCompare(b)));
     const content = `${JSON.stringify({ _comment: EDITS_COMMENT, edits: sorted }, null, 2)}\n`;

@@ -21,10 +21,16 @@ the software-update channel.
 | `test/` | `npm test` (`node --test "test/**/*.test.mjs"`). No dependencies. |
 | `ledger.json` | Append-only record of donations Stripe cannot see. One entry per payment. |
 | `ledger-append.mjs` | Adds one entry from a `repository_dispatch` payload; dedupes and strips anything not allowlisted. |
+| `card-link.mjs` | Ties a supporter's PC, or a donation code they sent us, to their card on the wall. |
+| `installs.mjs` | Asks the license mint which code each known PC has now, since a license is renewed every week and its code with it. |
 | `cn-record.mjs` | Turns a WeChat / Alipay bill line into a ledger entry and hands it to `ledger-append.mjs`. The manual half of the mainland rail. |
 | `overrides.json` | A standing per-goal $ nudge (added every month on a monthly goal), the CNY rate, the Afdian goal, and the tester-wall approval and strike lists. |
 | `wall.mjs` | Splits the opted-in roster into what is approved and what is waiting. |
 | `wall-pending.json` | Opted-in testers waiting for the owner. Rebuilt every run; a queue, never a roster. |
+| `rebuild.mjs` | One rebuild of `manifest.json` from every rail. GitHub Actions runs it through `aggregate.mjs`, the doorman through `worker/rebuild-now.js`. |
+| `unnamed.mjs` | Whose payment one without a name is: the card of its install, or the name typed there since. |
+| `worker/rebuild-now.js` | The same rebuild inside the doorman, as one commit on main, a few seconds after a payment or a saved card. Needs `STRIPE_RESTRICTED_KEY` on the Worker, the value the Action has. The Action still runs after it. |
+| `worker/index.js` | What wrangler deploys: `kofi-doorman.js`, and `SupportersBell`, which the payment server (polyvox-vrc `worker/usage-gateway`) rings when a Founder pack or a tip is paid on HGM LLC's Stripe account. |
 | `worker/kofi-doorman.js` | Cloudflare Worker that turns a Ko-fi webhook into a `repository_dispatch`. |
 | `worker/donate/donate.js` | Cloudflare Worker that mints a one-time Stripe Checkout Session for the amount the app asked for and redirects to it. The custom-amount rail; no cap below Stripe's own. |
 | `custom-amount.mjs` | Publishes the minter's URL on the manifest's Stripe link (`custom_url`, `custom_min_usd`) only while `worker/donate` answers `/health` with 200. |
@@ -150,7 +156,16 @@ aggregator, which puts the edit onto the card the code names
 (`applyCardEdits` in `cards.mjs`, every field checked again with
 `card-edit.mjs`). A code names the card it owns; the hashes that do are
 published as `manifest.card_codes`, and the preset lists as
-`manifest.card_presets`. One edit per code every 10 minutes.
+`manifest.card_presets`. A card can be saved again after 20 seconds.
+
+Another device of the same person (polyvox-vrc R-PQB.4). A card saved on a
+phone or a Steam Deck goes up from there. The install the person paid from
+signs with its device key that their other devices may send its card. They get
+that word through the person's sealed Sync and send it as `for`, beside their
+own license, and the card is filed under the install that signed, which has to
+be on the list. The word is `v1.<public half>.<last second it holds>.<signature>`
+over `polyvox-card-word-v1\n<public half>\n<last second>`. It opens this route
+alone and is not kept.
 
 Who owns a card (security audit 2026-12-15). The name on a payment is free
 text, so it proves nothing about who paid. The first donation code ever paid
@@ -159,15 +174,30 @@ maps the case-folded name to the SHA-256 of that code, the aggregator adds new
 names in payment order and never changes one already there. Another code that
 later pays under an owned name still adds its money to the card, but it
 cannot edit the card, does not unlock its trophies and does not take its
-Founder number. A code that owns two cards edits neither. To let a supporter's
-second install own the card too, add the hash of its code under `approved`:
+Founder number. A code that owns two cards edits neither.
 
-```json
-"approved": { "mei": ["<sha256 of PV-XXXXXX>"] }
+**A card nobody can edit yet.** A payment without a code (a WeChat or Alipay
+collection code, a tip with no note) puts a name on the wall that no install
+owns, and the app then keeps that person's card on their PC. They ask from the
+app's Card page, which sends their code to the owner's Discord channel. Once
+you know it is them, tie it:
+
+```
+bun card-link.mjs "<name on the wall>" PV-XXXXXX    # commits and pushes card-owners.json
+bun card-link.mjs "<name on the wall>" --pc <Machine Code>   # a PC of the license list we know is theirs
+bun card-link.mjs "<name on the wall>" --license <file>      # a license we issued by hand
+bun card-link.mjs                                    # who has no code yet
 ```
 
-(`node -e "console.log(require('crypto').createHash('sha256').update('PV-XXXXXX').digest('hex'))"`).
-To hand a card to a different code, edit its `owners` entry.
+It adds the code's hash under `approved`, which also serves a supporter's
+second PC. To hand a card to a different code, edit its `owners` entry.
+
+The app's license is renewed every week, and each renewal is another code. So
+every run asks the license mint which code each known PC has now and keeps the
+answer under `now` in `card-owners.json`. `card_codes` lists all of them, and
+`card_alias` tells the doorman under which one a card is stored. `--pc` and
+`--license` need `MINT_ADMIN_TOKEN`. The mint is asked with hashes, never with a
+name, and no Machine Code is written into this repo.
 
 To revert a card, add its name (as paid or as edited) or its key to
 `overrides.json` -> `card_edit_reverts`. The supporter can clear their own
@@ -177,7 +207,7 @@ edit with `{"clear": true}`.
 
 A pass is a purchase and no gift, so it adds nothing to a card's band. While it
 runs it opens the looks its level promises: Silver the social links, Gold and
-Platinum the moving frames and the custom accent as well.
+Platinum the moving frames as well.
 
 The app sends the pass's own license (`pass`) with the edit. The doorman checks
 the payment server's signature, the last day, and that it was issued to the
@@ -206,17 +236,39 @@ the wall publishes only links built this way. Socials need the 18+ box
 (`adult: true`): the supporter says they are 18 or older before their links
 go up.
 
-Gold cards can also wear a moving frame (`shimmer`, `aurora`, `lantern`)
-and one custom accent color (`accent_hex`, `#rrggbb`).
+Gold cards can also wear a moving frame (`shimmer`, `aurora`, `lantern`). A card
+of any band can have one color of its own (`accent_hex`, `#rrggbb`): the app opens
+it after 60 days of use, because colors are earned and never sold.
 
 Who may set what follows the card's band, Bronze to Diamond (`ladder.mjs`).
-Socials need Silver; a moving frame and the custom accent need Gold
+Socials need Silver and a moving frame needs Gold
 (`PERK_TIERS` in `card-edit.mjs`), and Gold and up is the catalog's
 Gold step (its id was `patron` until 2026-12-23). A live pass counts as its
 level's band where that is higher (above). The aggregator publishes each
 editable card's band above Bronze as `manifest.card_ladder` (keyed like `card_codes`), the doorman refuses a
 perk above it with `tier_required` before writing anything, and
 `applyCardEdits` drops it again.
+
+What a card can wear is the app's catalog (`data/cards` there, copied here by
+`card-catalog-sync.mjs`; run it again when the app's changes). Each part says
+what opens it. What is earned by using the app is counted on the player's
+machine, a season's goal included, so both sides here take the app's word for
+it. What is paid is checked here: a step or a Founder number against the card, a
+part that comes with a Supporter Pass (`pass`) against a pass of any level that
+runs today, and the developers' own words and picture (`pack`) open for nobody else. A shut
+part comes off by itself and the rest of the card stays (R-POZ.14).
+
+`manifest.founder_codes` lists the codes whose card holds a Founder number, by
+hash like `card_codes`, so the app can open the Founder parts before the card is
+ever saved.
+
+## The list as it is now (polyvox-vrc R-PQB.5)
+
+`GET https://doorman.getpolyvox.com/wall` answers with `manifest.json` as it is
+on main, at most 5 seconds old (`worker/wall-route.js`).
+`raw.githubusercontent.com` keeps each answer for five minutes, so a card just
+saved was out of sight that long. The app asks here while the wall is on screen
+and reads GitHub's copy when this door does not answer.
 
 ## Reporting a card (R-OSL.3)
 
@@ -291,6 +343,27 @@ aggregator like a plate the card has not earned. The Lighthouse look (the
 `lantern_wave` emblem need a card whose `founder_kind` is `founder_plus`: its
 owner bought Founder+, whatever earned the card its number.
 
+## The two sides of a card (R-PPB.6)
+
+A press turns a card over. Three more fields of the same `/card` edit say how:
+
+- `turn`, how it turns over, and `hover`, what it does under a pointer. Both are
+  ids from the app's `data/cards/motion.json`, which `card-catalog-sync.mjs`
+  copies into `card-catalog.mjs` as `CARD_MOTION`. A hover that says something
+  takes a language after a colon (`hello:ja`). An effect with a tier or Founder
+  unlock is dropped by the aggregator like a plate the card has not earned, a
+  live pass opens the Gold ones while it runs, and an effect earned by play is
+  the owner's app's word, like every other play unlock.
+- `study`, the code of the owner's Study progress card: ten characters, nothing
+  else. The back of the card opens that progress card at the community service
+  when somebody turns it, so no level, streak or count is ever in
+  `card-edits.json` or `manifest.json`. Its owner picks what the progress card
+  shows and takes it down in Study, and the back is empty from then on. The app
+  sends the code only after its owner switched the back on.
+
+Everything is checked by `lookShape` (the shape) and `lookRefused` (the unlock)
+in `card-edit.mjs`; `test/card-motion.test.mjs` pins it.
+
 ## One-time setup
 
 1. Make a restricted Stripe key in Dashboard → Developers → API keys → *Create
@@ -341,6 +414,9 @@ owner bought Founder+, whatever earned the card its number.
    checks the signature and dispatches `stripe-payment`, and the Action polls
    Stripe as usual. *Ping* on the destination page should show `200 OK`. Without
    it the cron still catches every payment, just hours later.
+   That destination is on the old "Polyvox VRC" account. HGM LLC's webhook goes
+   to the payment server, which rings `SupportersBell` (`worker/index.js`)
+   through a service binding once a Founder pack, Founder+ or a tip is paid.
 9. 3D Secure (on since 2026-10-12) means Radar → Rules → *Request 3DS if 3D
    Secure is supported for card* is enabled, which covers every Payment Link;
    `worker/donate` asks for it on custom amounts itself

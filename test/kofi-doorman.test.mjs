@@ -8,7 +8,7 @@ import { strict as assert } from "node:assert";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
 
-import doorman, { stripeSigned } from "../worker/kofi-doorman.js";
+import doorman, { ringAggregator, stripeSigned } from "../worker/kofi-doorman.js";
 
 const ENV = { KOFI_TOKEN: "tok", GH_TOKEN: "gh", GH_REPO: "owner/repo" };
 
@@ -131,6 +131,35 @@ test("a signed paid checkout rings the aggregator and forwards nothing", async (
   assert.equal(sent.length, 1);
   assert.equal(sent[0].url, "https://api.github.com/repos/owner/repo/dispatches");
   assert.deepEqual(sent[0].body, { event_type: "stripe-payment" });
+});
+
+test("the payment server's bell rings the same run, and says when GitHub refused", async () => {
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  try {
+    for (const status of [204, 401]) {
+      globalThis.fetch = async (url, init) => {
+        sent.push({ url, auth: init.headers.Authorization, body: JSON.parse(init.body) });
+        return new Response(null, { status });
+      };
+      assert.equal((await ringAggregator(ENV)).ok, status === 204);
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.deepEqual(sent[0], {
+    url: "https://api.github.com/repos/owner/repo/dispatches",
+    auth: "Bearer gh",
+    body: { event_type: "stripe-payment" },
+  });
+  // index.js is what gets deployed: the doorman as it is, plus the bell. It
+  // imports "cloudflare:workers", so it is read here and not loaded.
+  const { readFileSync } = await import("node:fs");
+  const index = readFileSync(new URL("../worker/index.js", import.meta.url), "utf8");
+  assert.match(index, /export default doorman;/);
+  assert.match(index, /export class SupportersBell extends WorkerEntrypoint/);
+  const config = readFileSync(new URL("../worker/wrangler.jsonc", import.meta.url), "utf8");
+  assert.match(config, /"main": "index\.js"/);
 });
 
 test("renewals, delayed payments and thin v1. events ring too", async () => {

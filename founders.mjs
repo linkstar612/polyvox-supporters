@@ -25,6 +25,7 @@ export const FOUNDER_DEFAULTS = {
   until: "",
   checkout: "",
   plus_checkout: "",
+  pass_months: 0,
   launch: "2026-12-15",
   stripe_payment_links: [],
   stripe_plus_payment_links: [],
@@ -47,6 +48,7 @@ export function founderSettings(raw = {}) {
     until: /^\d{4}-\d{2}-\d{2}$/.test(str(r.until)) ? str(r.until) : "",
     checkout: str(r.checkout),
     plus_checkout: str(r.plus_checkout),
+    pass_months: Math.min(12, Math.max(0, Math.floor(num(r.pass_months, FOUNDER_DEFAULTS.pass_months)))),
     launch: /^\d{4}-\d{2}-\d{2}$/.test(launch) ? launch : FOUNDER_DEFAULTS.launch,
     stripe_payment_links: ids(r.stripe_payment_links),
     stripe_plus_payment_links: ids(r.stripe_plus_payment_links),
@@ -124,9 +126,11 @@ export function founderKey(r, { purchase = false, owners = null } = {}) {
   const code = codeFrom(r);
   const stranger = Boolean(owners && name && code && !codeOwns(owners, name, hashCode(code)));
   if (name && !stranger) return name;
-  if (!purchase || !str(r?.id)) return "";
-  return `anon:${createHash("sha256").update(str(r.id)).digest("hex").slice(0, 16)}`;
+  return purchase ? saleKey(r) : "";
 }
+
+/** The key of a sale no name was put on. */
+const saleKey = (r) => (str(r?.id) ? `anon:${createHash("sha256").update(str(r.id)).digest("hex").slice(0, 16)}` : "");
 
 /** `list` in the order the gifts were made. Month first. Within a month the
  *  records keep their input order (stripe, then the ledger in file order,
@@ -197,6 +201,13 @@ export function assignFounders(records, { assigned = [], settings: raw, append =
   const claimed = new Set();
   const take = (r, kind, purchase) => {
     const key = founderKey(r, { purchase, owners });
+    // A pack bought without a name has its number under the sale. Once its
+    // buyer typed a name on their card (unnamed.mjs), the number goes there.
+    const sale = append && purchase && key ? kept.findIndex((a) => a.key === saleKey(r)) : -1;
+    if (sale >= 0 && !taken.has(key)) {
+      kept[sale] = { ...kept[sale], key };
+      taken.add(key);
+    }
     const again = Boolean(key) && claimed.has(key);
     if (key) claimed.add(key);
     if (purchase && key && (again || (fold(r?.name) && key !== fold(r.name)))) {
@@ -214,7 +225,9 @@ export function assignFounders(records, { assigned = [], settings: raw, append =
 
 /** The manifest's `founders` block, field for field what the app reads
  *  (native/app/src/supporters_data.rs). An empty `checkout` keeps the block:
- *  the pack is listed, just not buyable yet. */
+ *  the pack is listed, just not buyable yet. `pass_months` is what the app and
+ *  the site say comes with a pack. The payment server gives it, by its own
+ *  dashboard value FOUNDER_PASS_MONTHS, so change both together. */
 export function founderBlock(raw, assigned = []) {
   const s = founderSettings(raw);
   return {
@@ -225,6 +238,7 @@ export function founderBlock(raw, assigned = []) {
     until: s.until,
     plus_price_usd: s.plus_price_usd,
     plus_checkout: s.plus_checkout,
+    pass_months: s.pass_months,
   };
 }
 

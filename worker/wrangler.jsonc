@@ -11,8 +11,11 @@
   // where workers.dev is not. workers.dev stays on for clients already in the field.
   "workers_dev": true,
   "routes": [{ "pattern": "doorman.getpolyvox.com", "custom_domain": true }],
-  "main": "kofi-doorman.js",
+  // The doorman (kofi-doorman.js) and the payment server's bell.
+  "main": "index.js",
   "compatibility_date": "2026-07-01",
+  // rebuild.mjs hashes with node:crypto, here as in GitHub Actions.
+  "compatibility_flags": ["nodejs_compat"],
 
   // A dispatch that fails returns 502 so Ko-fi retries. Without logs, that
   // retry loop is invisible and looks identical to a donation that never

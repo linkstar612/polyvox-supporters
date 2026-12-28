@@ -2,7 +2,7 @@
 //
 // A pass is a purchase and no gift (D1373), so it adds nothing to a card's
 // band. While it runs it opens the looks its level promises (D1102): Silver
-// the social links, Gold the moving frames and the custom accent as well.
+// the social links, Gold the moving frames as well.
 //
 // The app sends the license the payment server signed for it
 // (polyvox-vrc `worker/usage-gateway/src/pack-license.js` `membershipBody`),
@@ -12,8 +12,13 @@
 // the request. What the card keeps is the level and the last day, which is how
 // the look ends with the pass.
 //
+// R-PQT.5: a theme from the Store can bring parts for the card, and the app then
+// sends that theme's license the same way. It never ends, so what the card
+// keeps of it is the theme's id alone.
+//
 // No Node-only imports: the Worker bundles this file as it is.
 
+import { CARD_CATALOG } from "./card-catalog.mjs";
 import { LADDER } from "./ladder.mjs";
 
 /// The payment server's license keys, public halves only
@@ -52,9 +57,9 @@ export function machineCodeOf(hwidHash) {
   return /^[0-9A-F]{12}$/.test(head) ? head.match(/.{4}/g).join("-") : null;
 }
 
-/** The pass in a license text, `{ level, until }`, when one of `keys` signed
- *  it, it is this machine's and it has not ended; null for anything else. */
-export async function readPass(text, { hwidHash, now = Date.now(), keys }) {
+/** The body of a store license text when one of `keys` signed it for this
+ *  machine; null for anything else. */
+async function readLicense(text, { hwidHash, keys }) {
   if (typeof text !== "string" || text.length > MAX_PASS_BYTES || !text.startsWith(PREFIX)) return null;
   const parts = text.trim().slice(PREFIX.length).split(".").map(b64Bytes);
   if (parts.length !== 2 || !parts[0] || parts[1]?.length !== 64) return null;
@@ -76,9 +81,47 @@ export async function readPass(text, { hwidHash, now = Date.now(), keys }) {
     return null;
   }
   const machine = machineCodeOf(hwidHash);
-  if (body?.v !== 1 || !machine || body.machine !== machine || !SUBSCRIPTIONS.has(body.subscription)) return null;
+  return body?.v === 1 && machine && body.machine === machine ? body : null;
+}
+
+/** The pass in a license text, `{ level, until }`, when one of `keys` signed
+ *  it, it is this machine's and it has not ended; null for anything else. */
+export async function readPass(text, { hwidHash, now = Date.now(), keys }) {
+  const body = await readLicense(text, { hwidHash, keys });
+  if (!SUBSCRIPTIONS.has(body?.subscription)) return null;
   const pass = { level: LEVEL_BANDS.get(body.level), until: body.until };
   return livePass(pass, dayOf(now)) ? pass : null;
+}
+
+/// The Store themes that bring a part for the card, and the bundles that hold
+/// them: a license names what was bought, which can be a bundle.
+const THEMES = new Set(
+  Object.values(CARD_CATALOG)
+    .filter(Array.isArray)
+    .flat()
+    .map((part) => part?.unlock)
+    .filter((unlock) => unlock?.kind === "theme")
+    .map((unlock) => unlock.theme),
+);
+const BUNDLES = CARD_CATALOG.theme_bundles ?? {};
+/// A card has a handful of parts, so it can need a handful of themes.
+const MAX_THEMES = 8;
+
+/** The ids of `ids` that are themes with a part for the card, each once and in
+ *  order. */
+export const cardThemes = (ids) => [...new Set(Array.isArray(ids) ? ids : [])].filter((id) => THEMES.has(id)).sort();
+
+/** The themes these license texts were bought for, by the rules a pass goes by.
+ *  One that is forged, another machine's or for something else adds nothing. */
+export async function readThemes(texts, { hwidHash, keys }) {
+  const bought = [];
+  for (const text of Array.isArray(texts) ? texts.slice(0, MAX_THEMES) : []) {
+    const body = await readLicense(text, { hwidHash, keys });
+    for (const item of Array.isArray(body?.items) ? body.items : []) {
+      bought.push(item, ...(Object.hasOwn(BUNDLES, item) ? BUNDLES[item] : []));
+    }
+  }
+  return cardThemes(bought);
 }
 
 /** The band whose looks a stored pass opens on `today`, or null: none, ended,

@@ -10,7 +10,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
 import { buildWall, codeFrom } from "../cards.mjs";
-import { founderSettings, purchaseKind } from "../founders.mjs";
+import { assignFounders, founderSettings, purchaseKind } from "../founders.mjs";
 import { goalTotal } from "../goals.mjs";
 import {
   displayName,
@@ -143,6 +143,31 @@ test("a Founder+ sold by the payment server is numbered; other store sales are n
   const renewals = await stripeRenewals("sk", out.bySubscription, { sold: out.sold, fetchImpl });
   assert.deepEqual(renewals.entries.map((e) => e.id), ["stripe-inv:in_mia"]);
   assert.equal(renewals.skipped, 1, "only the renewal nobody can place is reported");
+});
+
+test("a Founder pack sold on a Payment Link that names its pack is numbered", async () => {
+  // HGM LLC's two Founder pack links carry `sku`, as the payment server's
+  // sales do. The first sale there was left out as a store sale (2026-12-27).
+  const pack = {
+    ...oneOff,
+    id: "cs_founder",
+    payment_link: "plink_hgm_founder",
+    payment_intent: "pi_founder",
+    amount_total: 1000,
+    created: Date.parse("2026-12-27T20:15:17Z") / 1000,
+    metadata: { founder: "founder", sku: "founder_pack" },
+    client_reference_id: "PV-ABCDEF",
+    custom_fields: [{ key: "displayname", text: { value: "Una" } }],
+  };
+  const out = await stripeSessions("sk", { ...OPTS, fetchImpl: fakeStripe({ sessions: [pack] }) });
+  assert.equal(out.sales, 0);
+  assert.equal(out.entries.length, 1);
+  const [sale] = out.entries;
+  assert.deepEqual([sale.name, sale.amount, sale.currency, codeFrom(sale)], ["Una", 10, "USD", "PV-ABCDEF"]);
+  // Numbered by what was sold, also when nobody listed the link in founders.json.
+  assert.equal(purchaseKind(sale, founderSettings()), "founder");
+  const { added } = assignFounders([sale], { assigned: [{ no: 15, key: "northy-", kind: "gift" }] });
+  assert.deepEqual(added.map((a) => [a.no, a.key, a.kind]), [[16, "una", "founder"]]);
 });
 
 test("a signup plus two renewals counts three payments, once each", async () => {

@@ -31,8 +31,12 @@ permissions:
 # and check out main, while the run ahead of it is still finishing its push.
 # Measured that happening with three seconds to spare, so the push step below
 # is what actually guarantees no donation is lost.
+#
+# `queue: max` (polyvox-vrc R-PQB.5): by default a new run takes the place of the
+# one that waits, so a card saved at the wrong second dropped the donation before it.
 concurrency:
   group: aggregate
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -40,9 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
+      # The runner's own Node, 20 or newer: installing one took 7 of the 27 seconds
+      # between a saved card and the wall (polyvox-vrc R-PQB.5).
 
       # Append, rebuild, commit and push as one retryable unit.
       #
@@ -70,6 +73,10 @@ jobs:
           # value as the Worker's ADMIN_TOKEN secret. Unset leaves
           # manifest.testers exactly as the last good run wrote it.
           MINT_ADMIN_TOKEN: ${{ secrets.MINT_ADMIN_TOKEN }}
+          # polyvox-vrc R-PQB.3: asks the mint which code each known PC has
+          # since its license was renewed (installs.mjs). It opens that question
+          # and nothing else. Same value as the Worker's CARD_TOKEN secret.
+          MINT_CARD_TOKEN: ${{ secrets.MINT_CARD_TOKEN }}
           # Only a Ko-fi dispatch carries a ledger entry. A `stripe-payment`
           # one has no payload, and ledger-append must never see it.
           IS_KOFI: ${{ github.event_name == 'repository_dispatch' && github.event.action == 'kofi-donation' }}

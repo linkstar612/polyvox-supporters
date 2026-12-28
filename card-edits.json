@@ -1,0 +1,48 @@
+{
+  "_comment": "Card edits supporters made from inside Polyvox (R-OJJ.11), written by the doorman Worker's POST /card and merged by aggregate.mjs. Keyed by SHA-256 of the app's donation code, the same key manifest.unlocks uses. Each value is the fields that supporter chose and when. To revert a card, add its name or key to overrides.json -> card_edit_reverts; deleting an entry here also works, but the supporter can send it again.",
+  "edits": {
+    "34b1893a583fc78d94f5c193500b4fbf799aa2313f0fc5b2d7964501b4189ed2": {
+      "name": "polyvoxdev",
+      "tagline": "uh",
+      "accent": "grape",
+      "background": "hello_world",
+      "avatar_url": "https://api.vrchat.cloud/api/1/image/file_84793a5a-06b3-4fb9-b92f-ca066d211b5c/1/256",
+      "band": "diamond",
+      "frame": "dev",
+      "plate": "beacon",
+      "emblem": "rabbit",
+      "stamps": [
+        "red_envelope",
+        "bubble_tea"
+      ],
+      "title": {
+        "clauses": [
+          {
+            "pattern": "p.quality_role",
+            "words": [
+              "w.talkative",
+              "w.mentor"
+            ]
+          },
+          {
+            "pattern": "p.role_from_place",
+            "words": [
+              "w.moon_moth",
+              "w.night_market"
+            ]
+          }
+        ],
+        "join": "j.but"
+      },
+      "stats": {
+        "heard_h": 259,
+        "spoken_h": 166,
+        "streak": 50
+      },
+      "turn": "lantern",
+      "hover": "stamp",
+      "study": "13jfgpfhze",
+      "at": "2026-12-27T21:07:17.850Z"
+    }
+  }
+}

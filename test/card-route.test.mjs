@@ -122,6 +122,18 @@ test("a code that names no card is refused with 403 and writes nothing", async (
   assert.equal(github.calls.some((c) => c.method === "PUT"), false);
 });
 
+test("the first license of a PC proves its card after a renewal, and the renewed one does not", async () => {
+  // Why the app keeps the first one (polyvox-vrc R-PQB.2): the code is made from
+  // the file's bytes, so another date or a device key makes another code.
+  const first = await licenseText();
+  const github = fakeGitHub({ cardCodes: [await codeHash(await donationCode(first))] });
+  for (const over of [{ issued_at: "2026-09-08" }, { device_key: "a-device-key" }]) {
+    const r = await post({ license: await licenseText(over), name: "Mei" }, { github });
+    assert.deepEqual(r, { status: 403, body: { error: "no_card" } }, JSON.stringify(over));
+  }
+  assert.equal((await post({ license: first, name: "Mei" }, { github })).status, 200);
+});
+
 test("an unsigned, forged or transferable license is 403 before any GitHub call", async () => {
   const github = fakeGitHub();
   const forged = JSON.stringify({ ...JSON.parse(await licenseText()), licensee: "someone else" });
@@ -198,12 +210,12 @@ test("an accepted edit lands keyed by the code hash, with nothing of the license
 test("one code gets one edit per interval; clearing is an edit too", async () => {
   const license = await licenseText();
   const key = await codeHash(await donationCode(license));
-  const at = new Date(NOW - 60_000).toISOString();
+  const at = new Date(NOW - 5_000).toISOString();
   const github = fakeGitHub({ cardCodes: [key], edits: { [key]: { name: "Mei", at } } });
   const early = await post({ license, clear: true }, { github });
   assert.equal(early.status, 429);
   assert.equal(early.body.error, "rate_limited");
-  assert.equal(early.body.retry_after, CARD_EDIT_INTERVAL_S - 60);
+  assert.equal(early.body.retry_after, CARD_EDIT_INTERVAL_S - 5);
 
   const later = await post({ license, clear: true }, { github, now: NOW + CARD_EDIT_INTERVAL_S * 1000 });
   assert.equal(later.status, 200);
@@ -366,4 +378,17 @@ test("the titles only lenders have need hours our own server counted (R-PMR.7)",
   const asked = mine(0);
   assert.equal((await save(wears("w.curious", "w.listener"), asked)).status, 200);
   assert.equal(asked.asked, 0);
+});
+
+test("whoever paid without a name puts one on their first card, and not somebody else's (R-PRT.9)", async () => {
+  const license = await licenseText();
+  const hash = await codeHash(await donationCode(license));
+  const github = fakeGitHub({ cardCodes: [hash] });
+  github.files.set("manifest.json", JSON.stringify({ card_codes: [hash], unnamed_codes: [hash], supporters: [{ name: "Mei" }] }));
+  for (const [name, error] of [[undefined, "name_needed"], ["mei", "name_taken"]]) {
+    assert.deepEqual(await post({ license, name, accent: "sky" }, { github }), { status: 400, body: { error } });
+  }
+  assert.equal(github.calls.some((c) => c.method === "PUT"), false);
+  assert.equal((await post({ license, name: "Una", accent: "sky" }, { github })).status, 200);
+  assert.equal(JSON.parse(github.files.get("card-edits.json")).edits[hash].name, "Una");
 });
