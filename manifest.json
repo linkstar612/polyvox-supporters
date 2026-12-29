@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-29T10:00:08.631Z",
+  "updated_at": "2026-12-29T15:03:40.141Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -1027,17 +1027,15 @@
       "title": {
         "clauses": [
           {
-            "pattern": "p.quality_role_who_act",
+            "pattern": "p.beware",
             "words": [
-              "w.laggy",
-              "sw.ja.nekojita",
-              "w.speaks_in_subtitles"
+              "w.gremlin"
             ]
           }
         ]
       },
       "stats": {
-        "heard_h": 271,
+        "heard_h": 272,
         "spoken_h": 173,
         "streak": 52
       },
