@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-29T06:14:06.446Z",
+  "updated_at": "2026-12-29T08:49:06.777Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -1027,23 +1027,18 @@
       "title": {
         "clauses": [
           {
-            "pattern": "p.in_pajamas",
+            "pattern": "p.quality_role_who_act",
             "words": [
-              "w.chef"
-            ]
-          },
-          {
-            "pattern": "p.role_in_training",
-            "words": [
-              "sw.ja.tabibito"
+              "w.laggy",
+              "sw.ja.nekojita",
+              "w.speaks_in_subtitles"
             ]
           }
-        ],
-        "join": "j.no_wait"
+        ]
       },
       "stats": {
-        "heard_h": 269,
-        "spoken_h": 171,
+        "heard_h": 271,
+        "spoken_h": 173,
         "streak": 52
       },
       "turn": "lantern",
