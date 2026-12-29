@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-29T02:22:56.938Z",
+  "updated_at": "2026-12-29T06:13:51.369Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -1027,26 +1027,24 @@
       "title": {
         "clauses": [
           {
-            "pattern": "p.quality_role",
+            "pattern": "p.in_pajamas",
             "words": [
-              "w.talkative",
-              "w.mentor"
+              "w.chef"
             ]
           },
           {
-            "pattern": "p.role_from_place",
+            "pattern": "p.role_in_training",
             "words": [
-              "w.moon_moth",
-              "w.night_market"
+              "sw.ja.tabibito"
             ]
           }
         ],
-        "join": "j.but"
+        "join": "j.no_wait"
       },
       "stats": {
-        "heard_h": 259,
-        "spoken_h": 166,
-        "streak": 50
+        "heard_h": 269,
+        "spoken_h": 171,
+        "streak": 52
       },
       "turn": "lantern",
       "hover": "stamp",
