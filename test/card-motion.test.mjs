@@ -74,7 +74,7 @@ test("an effect opens with its own step, a Founder's with the number, and an ear
   assert.equal(lookRefused({ turn: "shred", hover: "letters:ja" }, bronze), null);
 });
 
-// R-PSU.5: the foil went from the first level to Founder+. Versions that offer it to a supporter still save it,
+// R-PSV.5: the foil went from the first level to Founder+. Versions that offer it to a supporter still save it,
 // and a card that wears it keeps it when the wall is built again.
 test("an effect that went up a level stays on the cards that had it by the old rule", () => {
   const foil = CARD_MOTION.hovers.find((h) => h.id === "foil");

@@ -277,7 +277,7 @@ export function lookRefused(look, progress) {
   ]) {
     const shut = id ? itemOpen(list, id, progress) : null;
     // An effect that went up a level keeps the rule it had for the cards that wear it by
-    // that rule (`was`). The app offers it by the new one alone (R-PSU.5).
+    // that rule (`was`). The app offers it by the new one alone (R-PSV.5).
     const { was } = list.find((x) => x.id === id) ?? {};
     if (shut && !(was && isUnlocked(was, progress))) return shut;
   }
