@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-30T03:43:49.897Z",
+  "updated_at": "2026-12-30T07:27:47.841Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -1027,16 +1027,16 @@
       "title": {
         "clauses": [
           {
-            "pattern": "p.beware",
+            "pattern": "p.wanted",
             "words": [
-              "w.gremlin"
+              "w.reindeer"
             ]
           }
         ]
       },
       "stats": {
-        "heard_h": 272,
-        "spoken_h": 173,
+        "heard_h": 271,
+        "spoken_h": 174,
         "streak": 52
       },
       "turn": "lantern",
