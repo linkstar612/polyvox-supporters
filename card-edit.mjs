@@ -35,7 +35,7 @@
 // which themes a look needs, and an edit keeps the ids of those that were proven.
 
 import { CARD_CATALOG, CARD_FORMS, CARD_MOTION } from "./card-catalog.mjs";
-import { checkLook, itemOpen } from "./card-titles.mjs";
+import { checkLook, isUnlocked, itemOpen } from "./card-titles.mjs";
 import { LADDER, ladderReaches } from "./ladder.mjs";
 
 /// The accents of app versions from before the catalog's colors (R-POZ.8), which
@@ -276,7 +276,10 @@ export function lookRefused(look, progress) {
     [look.hover?.split(":")[0], CARD_MOTION.hovers],
   ]) {
     const shut = id ? itemOpen(list, id, progress) : null;
-    if (shut) return shut;
+    // An effect that went up a level keeps the rule it had for the cards that wear it by
+    // that rule (`was`). The app offers it by the new one alone (R-PSU.5).
+    const { was } = list.find((x) => x.id === id) ?? {};
+    if (shut && !(was && isUnlocked(was, progress))) return shut;
   }
   return null;
 }

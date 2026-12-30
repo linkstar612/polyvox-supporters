@@ -74,6 +74,16 @@ test("an effect opens with its own step, a Founder's with the number, and an ear
   assert.equal(lookRefused({ turn: "shred", hover: "letters:ja" }, bronze), null);
 });
 
+// R-PSU.5: the foil went from the first level to Founder+. Versions that offer it to a supporter still save it,
+// and a card that wears it keeps it when the wall is built again.
+test("an effect that went up a level stays on the cards that had it by the old rule", () => {
+  const foil = CARD_MOTION.hovers.find((h) => h.id === "foil");
+  assert.deepEqual([foil.unlock.tier, foil.was.tier], ["founder_plus", "supporter"]);
+  assert.equal(lookRefused({ hover: "foil" }, cardProgress({ band: "bronze" })), null);
+  assert.equal(lookRefused({ hover: "foil" }, cardProgress({ band: "bronze", founder_kind: "founder_plus" })), null);
+  assert.equal(lookRefused({ hover: "foil" }, cardProgress({})), "locked:foil");
+});
+
 test("the wall carries the two effects and the code, and drops only what is out of reach", () => {
   const records = [
     { name: "Mei", platform: "kofi", month: "2026-08", usd: 5, note: "PV-AAAAAA" },
@@ -99,8 +109,8 @@ test("the wall carries the two effects and the code, and drops only what is out 
 });
 
 test("a Gold pass opens the Gold effects while it runs, and the answer names them", () => {
-  const edit = checkEdit({ turn: "embers", hover: "spotlight", study: CODE }).edit;
-  assert.deepEqual(openedByPass(edit, "bronze", "gold"), ["hover", "turn"]);
+  const edit = checkEdit({ turn: "embers", hover: "nod", study: CODE }).edit;
+  assert.deepEqual(openedByPass(edit, "bronze", "gold"), ["turn"]);
   assert.deepEqual(openedByPass(edit, "gold", "gold"), []);
   // No pass opens a Founder's.
   assert.deepEqual(openedByPass(checkEdit({ turn: "lighthouse", hover: "stamp" }).edit, "bronze", "platinum"), []);
