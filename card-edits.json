@@ -12,8 +12,9 @@
       "plate": "beacon",
       "emblem": "rabbit",
       "stamps": [
-        "red_envelope",
-        "bubble_tea"
+        "gift",
+        "parrot",
+        "moon_moth"
       ],
       "title": {
         "clauses": [
@@ -33,7 +34,7 @@
       "turn": "lantern",
       "hover": "stamp",
       "study": "13jfgpfhze",
-      "at": "2026-12-30T07:27:45.375Z"
+      "at": "2026-12-30T07:30:33.202Z"
     }
   }
 }
