@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-30T07:28:03.124Z",
+  "updated_at": "2026-12-30T07:30:35.693Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -1021,8 +1021,9 @@
       "plate": "beacon",
       "emblem": "rabbit",
       "stamps": [
-        "red_envelope",
-        "bubble_tea"
+        "gift",
+        "parrot",
+        "moon_moth"
       ],
       "title": {
         "clauses": [
