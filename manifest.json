@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2026-12-30T07:30:53.467Z",
+  "updated_at": "2026-12-30T08:06:57.278Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -1036,12 +1036,12 @@
         ]
       },
       "stats": {
-        "heard_h": 271,
-        "spoken_h": 174,
-        "streak": 52
+        "heard_h": 275,
+        "spoken_h": 176,
+        "streak": 53
       },
-      "turn": "lantern",
-      "hover": "stamp",
+      "turn": "board",
+      "hover": "foil",
       "study": "13jfgpfhze"
     }
   ],
