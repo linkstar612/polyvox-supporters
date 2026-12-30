@@ -18,22 +18,22 @@
       "title": {
         "clauses": [
           {
-            "pattern": "p.beware",
+            "pattern": "p.wanted",
             "words": [
-              "w.gremlin"
+              "w.reindeer"
             ]
           }
         ]
       },
       "stats": {
-        "heard_h": 272,
-        "spoken_h": 173,
+        "heard_h": 271,
+        "spoken_h": 174,
         "streak": 52
       },
       "turn": "lantern",
       "hover": "stamp",
       "study": "13jfgpfhze",
-      "at": "2026-12-29T15:03:37.449Z"
+      "at": "2026-12-30T07:27:45.375Z"
     }
   }
 }
