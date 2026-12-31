@@ -142,7 +142,7 @@ const MOTH = "pack-papillon-de-nuit";
 const themeText = (over = {}, key) => passText({ order: "pi_test", items: [MOTH], subscription: undefined, until: undefined, level: undefined, ...over }, key);
 
 test("a theme's license opens its card parts, and the card keeps the theme's id and nothing else", async () => {
-  const look = { name: "Mina", background: "queen_of_the_night", frame: "moth_wing" };
+  const look = { name: "Mina", background: "papillon_de_nuit", frame: "moth_wing", plate: "eclipse" };
   const mine = { manifest: { card_codes: [APP.key] } };
   const repo = wallRepo(mine);
   const saved = await post(repo, { ...look, themes: [await themeText()] });
