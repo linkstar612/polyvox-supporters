@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated_at": "2027-01-01T22:53:20.723Z",
+  "updated_at": "2027-01-02T02:18:15.324Z",
   "cn_alipay_url": "",
   "cn_wechat_url": "https://buy.stripe.com/eVq14ofaw9W55vO5LE7EQ02",
   "goals": [
@@ -1013,12 +1013,11 @@
       "name": "polyvoxdev",
       "developer": true,
       "band": "diamond",
-      "tagline": "uh",
       "accent": "grape",
       "background": "hello_world",
       "avatar_url": "https://api.vrchat.cloud/api/1/image/file_84793a5a-06b3-4fb9-b92f-ca066d211b5c/1/256",
       "frame": "dev",
-      "plate": "beacon",
+      "plate": "eclipse",
       "emblem": "rabbit",
       "stamps": [
         "gift",
@@ -1030,27 +1029,20 @@
           {
             "pattern": "p.beware",
             "words": [
-              "w.penguin"
-            ]
-          },
-          {
-            "pattern": "p.quality_role",
-            "words": [
-              "w.certified",
-              "w.final_boss"
+              "sw.zh.xueba"
             ]
           }
         ],
-        "join": "j.aka"
+        "agree": "m"
       },
       "stats": {
-        "heard_h": 275,
-        "spoken_h": 176,
-        "streak": 53
+        "heard_h": 284,
+        "spoken_h": 184,
+        "streak": 55
       },
       "turn": "board",
       "hover": "foil",
-      "study": "13jfgpfhze"
+      "study": "40mgtxap65"
     }
   ],
   "pass_codes": [],
