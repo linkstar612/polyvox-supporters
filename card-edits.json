@@ -3,13 +3,12 @@
   "edits": {
     "34b1893a583fc78d94f5c193500b4fbf799aa2313f0fc5b2d7964501b4189ed2": {
       "name": "polyvoxdev",
-      "tagline": "uh",
       "accent": "grape",
       "background": "hello_world",
       "avatar_url": "https://api.vrchat.cloud/api/1/image/file_84793a5a-06b3-4fb9-b92f-ca066d211b5c/1/256",
       "band": "diamond",
       "frame": "dev",
-      "plate": "beacon",
+      "plate": "eclipse",
       "emblem": "rabbit",
       "stamps": [
         "gift",
@@ -21,28 +20,21 @@
           {
             "pattern": "p.beware",
             "words": [
-              "w.penguin"
-            ]
-          },
-          {
-            "pattern": "p.quality_role",
-            "words": [
-              "w.certified",
-              "w.final_boss"
+              "sw.zh.xueba"
             ]
           }
         ],
-        "join": "j.aka"
+        "agree": "m"
       },
       "stats": {
-        "heard_h": 275,
-        "spoken_h": 176,
-        "streak": 53
+        "heard_h": 284,
+        "spoken_h": 184,
+        "streak": 55
       },
       "turn": "board",
       "hover": "foil",
-      "study": "13jfgpfhze",
-      "at": "2026-12-30T08:30:09.868Z"
+      "study": "40mgtxap65",
+      "at": "2027-01-02T02:18:12.786Z"
     }
   }
 }
